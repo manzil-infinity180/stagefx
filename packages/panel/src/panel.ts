@@ -7,6 +7,8 @@ export interface PanelOptions {
   requireAltShift?: boolean;
   /** Where to mount (default document.documentElement). */
   parent?: HTMLElement;
+  /** Shows a "Mirror preview" button (the page owns the preview element). Returns the new state. */
+  onMirror?: () => boolean;
 }
 
 const CSS = `
@@ -27,12 +29,18 @@ const CSS = `
 #stagefx-panel .fx button.arm.armed{opacity:1;background:rgba(255,200,60,.22);color:#ffd25a}
 #stagefx-panel .row{display:flex;gap:6px;padding:0 10px 8px}
 #stagefx-panel .row button{all:unset;cursor:pointer;flex:1;text-align:center;padding:6px;border-radius:8px;background:rgba(255,255,255,.05);font-size:11px}
-#stagefx-panel .row button.panic.on{background:#c2353a}
+#stagefx-panel .row button.panic.on{background:#c2353a;color:#fff;font-weight:600}
+#stagefx-panel .row button.on{background:rgba(61,108,255,.45)}
+#stagefx-panel .hands{margin-top:4px;color:#8f99ad}
+#stagefx-panel .hands .ok{color:#7be08f}
+#stagefx-panel .bar{height:4px;border-radius:2px;background:rgba(255,255,255,.1);margin:3px 0 2px;overflow:hidden}
+#stagefx-panel .bar i{display:block;height:100%;background:#7be08f}
 #stagefx-panel .st{padding:6px 10px 9px;border-top:1px solid rgba(255,255,255,.08);color:#aab3c5;font-size:11px}
 #stagefx-panel .st b{color:#e8ecf3;font-weight:600}
 #stagefx-panel .warn{color:#ffb35c}
-#stagefx-panel.min .fx,#stagefx-panel.min .row{display:none}`;
+#stagefx-panel.min .fx,#stagefx-panel.min .hands{display:none}`;
 
+const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
 const GESTURE_LABEL: Record<string, string> = { hands_together: '🙏 hands together', v_sign: '✌️ V', rock: '🤘 rock', point_up: '☝️ point up', point: '👉 point', open_palm: '✋ open palm', fist: '✊ fist' };
 
 export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOptions = {}): { update(s: Status): void; destroy(): void } {
@@ -47,7 +55,7 @@ export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOption
       <circle class="arc" cx="10" cy="10" r="7" stroke="#ffd25a" stroke-dasharray="0 44" transform="rotate(-90 10 10)"/></svg>
       <span class="sp">StageFX</span><button class="min" title="minimise">–</button></header>
     <div class="fx"></div>
-    <div class="row"><button data-a="bg" title="B">Re-learn background</button><button data-a="panic" class="panic" title="${mod}0">Panic</button></div>
+    <div class="row"><button data-a="bg" title="${mod}B: forget the room, then step out of frame for 4 s">Re-learn room</button>${opts.onMirror ? '<button data-a="mirror" title="M: flip this preview only (the camera output is never mirrored)">Mirror</button>' : ''}<button data-a="panic" class="panic" title="${mod}0: plain camera, effects and gestures off">Panic</button></div>
     <div class="st">waiting for camera…</div>`;
   const root = opts.parent ?? document.documentElement;
   root.appendChild(style);
@@ -87,6 +95,9 @@ export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOption
   }
   el.querySelector<HTMLButtonElement>('[data-a=bg]')!.onclick = () => getPipeline()?.relearnBackground(4);
   panicBtn.onclick = () => getPipeline()?.panic();
+  const mirrorBtn = el.querySelector<HTMLButtonElement>('[data-a=mirror]');
+  const syncMirror = (on: boolean) => mirrorBtn?.classList.toggle('on', on);
+  if (mirrorBtn && opts.onMirror) mirrorBtn.onclick = () => syncMirror(opts.onMirror!());
   el.querySelector<HTMLButtonElement>('header .min')!.onclick = () => el.classList.toggle('min');
 
   // drag by the header
@@ -118,6 +129,7 @@ export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOption
       else if (n <= names.length) fire(names[n - 1]);
       else return;
     } else if (e.code === 'KeyB') p.relearnBackground(4);
+    else if (e.code === 'KeyM' && opts.onMirror) syncMirror(opts.onMirror());
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -136,13 +148,22 @@ export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOption
     }
     arc.setAttribute('stroke-dasharray', `${(s.holdProgress * 44).toFixed(1)} 44`);
     panicBtn.classList.toggle('on', s.passthrough);
+    panicBtn.textContent = s.passthrough ? 'Panic ON · resume' : 'Panic';
     const lines = [
-      `<b>${s.passthrough ? 'plain camera' : s.state}</b>${s.effect && s.state !== 'visible' ? ` · ${s.effect}` : ''} · ${s.fps.toFixed(0)} fps`,
-      `gesture: ${s.gesture ? GESTURE_LABEL[s.gesture] ?? s.gesture : '—'}`,
+      `<b>${s.passthrough ? 'PANIC: plain camera' : s.state}</b>${s.effect && s.state !== 'visible' ? ` · ${s.effect}` : ''} · ${s.fps.toFixed(0)} fps`,
     ];
-    if (s.learning) lines.push('<span class="warn">Learning the room: step out of frame for a clean vanish</span>');
-    if (s.state === 'visible' && !s.learning && !s.passthrough) lines.push(`🙏 hands together = ${s.armed}`);
-    if (s.state === 'hidden') lines.push('🙏 hands together again to come back');
+    if (s.passthrough) lines.push('<span class="warn">Effects and gestures are off. Press Panic again or pick an effect.</span>');
+    else {
+      lines.push(`gesture: ${s.gesture ? GESTURE_LABEL[s.gesture] ?? s.gesture : '—'}`);
+      if (s.hands.length) lines.push('<div class="hands">' + s.hands.map((h, i) =>
+        `hand ${i + 1}: ${h.gesture ? `<span class="ok">${GESTURE_LABEL[h.gesture] ?? h.gesture} ✓</span>` : `${h.sign ? GESTURE_LABEL[h.sign] ?? h.sign : 'no sign'}: ${esc(h.reason)}`}`).join('<br>') + '</div>');
+    }
+    const seen = Math.round(s.background.behind * 100);
+    if (s.learning) lines.push(`<span class="warn">Learning the room: step out of frame</span><div class="bar"><i style="width:${seen}%"></i></div>`);
+    else if (s.state === 'visible' && seen < 60 && !s.passthrough) lines.push(`<span class="warn">Wall behind you: ${seen}% seen. For a clean vanish, press Re-learn room and step out for 4 s.</span>`);
+    if (s.state === 'visible' && !s.learning && !s.passthrough) lines.push(`🙏 palms together = ${s.armed}`);
+    if (s.state === 'hidden') lines.push('🙏 palms together again (or the same key) to come back');
+    if (!opts.requireAltShift && !document.hasFocus()) lines.push('<span class="warn">Keys paused: click this page (gestures still work)</span>');
     if (s.backgroundThrottled) lines.push('<span class="warn">Fallback mode: video slows down if this tab is in the background</span>');
     if (s.error) lines.push(`<span class="warn">error: ${s.error.replace(/</g, '&lt;')}</span>`);
     st.innerHTML = lines.join('<br>');

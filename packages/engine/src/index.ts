@@ -7,6 +7,7 @@ export { Particles, drawSprites, PARTICLE_BUDGET, type Particle, type ParticleKi
 export { register, registered, create } from './registry.ts';
 export { Engine, DEFAULT_BINDINGS, type Action, type Binding, type State, type EngineOptions } from './engine.ts';
 export { Frame, type FrameSource } from './frame.ts';
+export { analyzeHands, MAX_TILT, type Analysis, type HandReport } from './gestures.ts';
 export { classify, classifyHand, fingerKey, faceBoxFromMask, inZone, noseLine, handTilt, atChestCentre, isHandsTogether, GestureTrigger, GESTURES, type Gesture } from './gestures.ts';
 export { Pipeline, type PipelineOptions, type Status, type Snapshot, type Timings } from './pipeline.ts';
 export { Vision, detectMaskChannel, remapMask } from './vision.ts';

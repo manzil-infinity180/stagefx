@@ -42,6 +42,25 @@ describe('controls', () => {
     await waitFor(page, (s) => !s.passthrough, 2000);
   });
 
+  it('picking an effect while panicked ends panic and plays it (no dead keys)', async () => {
+    await page.keyboard.press('Digit0');
+    await waitFor(page, (s) => s.passthrough, 2000);
+    await page.keyboard.press('Digit1');
+    const s = await waitFor(page, (s) => !s.passthrough && s.state === 'vanishing', 3000);
+    expect(s.effect).toBe('crows');
+    await waitFor(page, (s) => s.state === 'hidden', 6000);
+    await page.keyboard.press('Digit1');
+    await waitFor(page, (s) => s.state === 'visible', 8000);
+  });
+
+  it('panel has a mirror button that flips only the preview', async () => {
+    const before = await page.$eval('#stage', (e) => e.classList.contains('mirror'));
+    await page.click('#stagefx-panel [data-a=mirror]');
+    expect(await page.$eval('#stage', (e) => e.classList.contains('mirror'))).toBe(!before);
+    await page.keyboard.press('KeyM');
+    expect(await page.$eval('#stage', (e) => e.classList.contains('mirror'))).toBe(before);
+  });
+
   it('an effect that throws never breaks the camera: plain frames keep flowing, then passthrough', async () => {
     await page.evaluate(() => { const fx = window.__stagefx!.engine.fx.glitch as unknown as { update: () => never }; fx.update = () => { throw new Error('boom (test)'); }; });
     await page.keyboard.press('Digit3');

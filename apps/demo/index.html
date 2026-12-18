@@ -8,23 +8,25 @@
 <style>
   html,body{margin:0;height:100%;background:#0c0d12;color:#e8ecf3;font:14px system-ui,sans-serif}
   main{display:grid;place-items:center;height:100%}
+  .stage{position:relative;line-height:0}
   video{max-width:min(96vw,1280px);max-height:86vh;border-radius:12px;background:#000}
-  video.mirror{transform:scaleX(-1)}
+  #dbg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .mirror{transform:scaleX(-1)}
   #start{position:fixed;inset:0;display:grid;place-items:center;background:#0c0d12;z-index:10}
   #start button{font:600 16px system-ui;padding:14px 28px;border-radius:10px;border:0;background:#3d6cff;color:#fff;cursor:pointer}
   #start p{color:#9aa3b5;max-width:520px;text-align:center}
   #start .err{color:#ff8a8a}
   .help{position:fixed;left:16px;bottom:16px;color:#8d96a8;font-size:12px;line-height:1.6}
-  #hud{position:fixed;left:16px;top:16px;font:11px/1.5 ui-monospace,Menlo,monospace;color:#9fe8b0;background:rgba(0,0,0,.55);padding:8px 10px;border-radius:8px;white-space:pre}
+  #hud{position:fixed;left:16px;top:16px;z-index:5;font:11px/1.5 ui-monospace,Menlo,monospace;color:#9fe8b0;background:rgba(0,0,0,.55);padding:8px 10px;border-radius:8px;white-space:pre}
   kbd{background:#252a36;border-radius:4px;padding:0 5px;color:#cfd6e4}
 </style>
 </head>
 <body>
-<main><video id="out" class="mirror" autoplay playsinline muted></video></main>
+<main><div class="stage mirror" id="stage"><video id="out" autoplay playsinline muted></video><canvas id="dbg"></canvas></div></main>
 <pre id="hud"></pre>
 <div class="help">
-  Gestures (hold ~½ s): 🙏 palms together at your chest = armed effect · ✌️ storm / 🤘 glitch held up beside your body (not in front of your chest or face) · same again to come back<br>
-  Keys: <kbd>1</kbd>–<kbd>3</kbd> effects · <kbd>0</kbd> panic (plain camera) · <kbd>B</kbd> re-learn background · <kbd>M</kbd> mirror preview · the output track itself is never mirrored
+  Gestures (hold ~½ s): 🙏 palms together under your chin = armed effect · ✌️ storm / 🤘 glitch held up beside your shoulder (not over your face) · same again to come back<br>
+  Keys (click the page first): <kbd>1</kbd>–<kbd>3</kbd> effect on/off · <kbd>0</kbd> panic: plain camera, again to resume · <kbd>B</kbd> re-learn room · <kbd>M</kbd> mirror preview · <kbd>D</kbd> hand debug overlay
 </div>
 <div id="start"><div style="text-align:center">
   <button id="go">Start camera</button>

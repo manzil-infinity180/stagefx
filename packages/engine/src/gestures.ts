@@ -89,9 +89,13 @@ export function handTilt(h: Hand, aspect: number): number {
   return (Math.atan2((h[9].x - h[0].x) * aspect, -(h[9].y - h[0].y)) * 180) / Math.PI;
 }
 
-const MAX_TILT = 35;
+/** Max lean from vertical for a deliberate sign (the phantom "hand" on the sweater sits at 40-60 deg). */
+export const MAX_TILT = 35;
 const upright = (h: Hand, aspect: number) => Math.abs(handTilt(h, aspect)) <= MAX_TILT;
-const fullyInFrame = (h: Hand) => h.every((p) => p.x > 0.01 && p.x < 0.99 && p.y > 0.01 && p.y < 0.99);
+/** Fingers (PIP..tip of index-pinky) inside the frame. The wrist may be cut off: people sit close to laptop cameras. */
+const FINGER_PTS = [6, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20];
+const fingersInFrame = (h: Hand) => FINGER_PTS.every((i) => h[i].x > 0.005 && h[i].x < 0.995 && h[i].y > 0.005 && h[i].y < 0.995);
+const extendedCount = (h: Hand, aspect: number) => [...fingerKey(h, aspect)].filter((c) => c === '1').length;
 
 /**
  * Gesture zone (section 9): the wrist must be below the nose line, and for one-hand gestures the
@@ -108,37 +112,88 @@ export function inZone(h: Hand, face: Box | null, twoHand: boolean): boolean {
   return (ox * oy) / Math.max(1e-6, b.w * b.h) < 0.3;
 }
 
-/**
- * Upright hand in front of the chest, under the head: palms pressed together. With the hands
- * overlapping, the landmarker usually reports ONE hand with flickering finger states, so finger
- * states are ignored here (measured on the reference clip).
- */
-export function atChestCentre(h: Hand, aspect: number, face: Box | null): boolean {
-  if (!face || !upright(h, aspect) || !inZone(h, face, true)) return false;
+/** Why a hand was rejected for "palms together", or null if it qualifies. */
+function chestReject(h: Hand, aspect: number, face: Box | null): string | null {
+  if (!face) return 'no person in frame';
+  if (!upright(h, aspect)) return `tilted ${Math.round(handTilt(h, aspect))}°`;
   const hx = (h[0].x + h[9].x) / 2, fx = face.x + face.w / 2;
-  return Math.abs(hx - fx) < 0.6 * face.w && h[0].y > face.y + face.h;
+  if (Math.abs(hx - fx) >= 0.6 * face.w) return 'not under the face';
+  if (h[0].y <= face.y + face.h) return 'wrist above the chin';
+  if (h[9].y <= face.y + 0.8 * face.h) return 'knuckles at the face';
+  if (extendedCount(h, aspect) < 2) return 'fingers curled (fist / chin rest)';
+  return null;
 }
 
 /**
- * Classify the current hands. Returns null when nothing (in zone) matches.
- *  1. hands_together: two upright hands with index tips and wrists together at chest centre, or one
- *     upright hand at chest centre
- *  2. one-hand signs: upright, fully in frame, in zone and NOT at chest centre (that is rule 1)
+ * Upright hand in front of the chest, under the head: palms pressed together. With the hands
+ * overlapping, the landmarker usually reports ONE hand with flickering finger states, so any 2+
+ * extended fingers count (a fist or a chin rest does not).
  */
-export function classify(hands: Hand[], aspect: number, face: Box | null = null): Gesture | null {
+export function atChestCentre(h: Hand, aspect: number, face: Box | null): boolean {
+  return chestReject(h, aspect, face) === null;
+}
+
+export interface HandReport {
+  key: string;
+  tilt: number;
+  /** One-hand sign this hand makes (before zone checks). */
+  sign: Gesture | null;
+  /** Counts as palms together. */
+  chest: boolean;
+  /** What this hand ended up as, if anything. */
+  gesture: Gesture | null;
+  /** Why it did not count (for the debug overlay). */
+  reason: string;
+}
+
+export interface Analysis { gesture: Gesture | null; hands: HandReport[] }
+
+/**
+ * Classify the current hands and say why. Rules, in order:
+ *  1. hands_together: two upright hands with index tips and wrists together at chest centre, or one
+ *     upright hand at chest centre with 2+ fingers extended
+ *  2. one-hand signs: upright (<= 35 deg), fingers in frame, wrist below the nose, not on the face,
+ *     and not at chest centre (that is rule 1)
+ */
+export function analyzeHands(hands: Hand[], aspect: number, face: Box | null = null): Analysis {
+  const reports: HandReport[] = hands.map((h) => {
+    const r = chestReject(h, aspect, face);
+    return { key: fingerKey(h, aspect), tilt: Math.round(handTilt(h, aspect)), sign: classifyHand(h, aspect), chest: r === null, gesture: null, reason: r ?? '' };
+  });
+  let gesture: Gesture | null = null;
   if (hands.length >= 2) {
     const [a, b] = hands;
     // both upright and centred: two detections of the same hand in a corner are also "together"
     const mid: Hand = a.map((p, i) => ({ x: (p.x + b[i].x) / 2, y: (p.y + b[i].y) / 2 }));
-    if (isHandsTogether(a, b, aspect) && upright(a, aspect) && upright(b, aspect) && atChestCentre(mid, aspect, face)) return 'hands_together';
+    if (isHandsTogether(a, b, aspect) && upright(a, aspect) && upright(b, aspect) && face && Math.abs((mid[0].x + mid[9].x) / 2 - (face.x + face.w / 2)) < 0.6 * face.w && inZone(mid, face, true)) {
+      gesture = 'hands_together';
+      reports[0].gesture = reports[1].gesture = gesture;
+    }
   }
-  if (hands.some((h) => atChestCentre(h, aspect, face))) return 'hands_together';
-  for (const h of hands) {
-    if (!upright(h, aspect) || !fullyInFrame(h)) continue;
-    const g = classifyHand(h, aspect);
-    if (g && inZone(h, face, false)) return g;
+  if (!gesture) {
+    const i = reports.findIndex((r) => r.chest);
+    if (i >= 0) { gesture = 'hands_together'; reports[i].gesture = gesture; }
   }
-  return null;
+  for (const [i, h] of hands.entries()) {
+    const r = reports[i];
+    if (r.gesture) continue;
+    if (!r.sign) { r.reason = `no sign (fingers ${r.key})`; continue; }
+    if (gesture) { r.reason = 'other hand already counts'; continue; }
+    if (r.chest || (face && Math.abs((h[0].x + h[9].x) / 2 - (face.x + face.w / 2)) < 0.6 * face.w && h[0].y > face.y + face.h && upright(h, aspect)))
+      { r.reason = 'in front of the chest: reads as palms together'; continue; }
+    if (!upright(h, aspect)) { r.reason = `tilted ${r.tilt}° (max ${MAX_TILT})`; continue; }
+    if (!fingersInFrame(h)) { r.reason = 'fingers out of frame'; continue; }
+    if (face && h[0].y < noseLine(face)) { r.reason = 'wrist above the nose line'; continue; }
+    if (!inZone(h, face, false)) { r.reason = 'on the face'; continue; }
+    r.gesture = gesture = r.sign;
+    r.reason = '';
+  }
+  return { gesture, hands: reports };
+}
+
+/** Classify the current hands (see analyzeHands). Returns null when nothing (in zone) matches. */
+export function classify(hands: Hand[], aspect: number, face: Box | null = null): Gesture | null {
+  return analyzeHands(hands, aspect, face).gesture;
 }
 
 /**

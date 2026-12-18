@@ -9,7 +9,33 @@ const video = document.getElementById('out') as HTMLVideoElement;
 const hud = document.getElementById('hud') as HTMLPreElement;
 let pipeline: Pipeline | null = null;
 
-const panel = mountPanel(() => pipeline);
+const stage = document.getElementById('stage') as HTMLDivElement;
+const dbg = document.getElementById('dbg') as HTMLCanvasElement;
+let showDebug = q.get('debug') !== '0';
+const panel = mountPanel(() => pipeline, { onMirror: () => stage.classList.toggle('mirror') });
+
+/** Hand skeletons, face box and nose line over the preview (page only, never in the output). */
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
+function drawDebug(s: Status) {
+  const w = dbg.clientWidth, h = dbg.clientHeight, ctx = dbg.getContext('2d')!;
+  if (dbg.width !== w || dbg.height !== h) { dbg.width = w; dbg.height = h; }
+  ctx.clearRect(0, 0, w, h);
+  if (!showDebug || s.passthrough) return;
+  const { hands, face } = s.debug;
+  if (face) {
+    ctx.strokeStyle = 'rgba(120,180,255,.7)'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(face.x * w, face.y * h, face.w * w, face.h * h);
+    const ny = (face.y + 0.62 * face.h) * h;
+    ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(0, ny); ctx.lineTo(w, ny); ctx.stroke(); ctx.setLineDash([]);
+  }
+  hands.forEach((hd, i) => {
+    const r = s.hands[i], ok = !!r?.gesture;
+    ctx.strokeStyle = ok ? '#7be08f' : '#ffb35c'; ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (const [a, b] of BONES) { ctx.moveTo(hd[a].x * w, hd[a].y * h); ctx.lineTo(hd[b].x * w, hd[b].y * h); }
+    ctx.stroke();
+  });
+}
 
 function renderHud(s: Status) {
   const t = s.timings;
@@ -30,6 +56,8 @@ async function go() {
     const w = +(q.get('w') ?? 1280), h = +(q.get('h') ?? 720);
     const cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } }, audio: false });
     pipeline.onStatus((s) => { panel.update(s); renderHud(s); });
+    const tick = () => { if (pipeline) { drawDebug(pipeline.status); requestAnimationFrame(tick); } };
+    requestAnimationFrame(tick);
     const track = await pipeline.start(cam.getVideoTracks()[0]);
     video.srcObject = new MediaStream([track]);
     window.__stagefx = pipeline;
@@ -43,5 +71,5 @@ async function go() {
 }
 
 document.getElementById('go')!.addEventListener('click', go);
-window.addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.altKey && !e.metaKey && !e.ctrlKey) video.classList.toggle('mirror'); });
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyD' && !e.altKey && !e.metaKey && !e.ctrlKey) showDebug = !showDebug; });
 if (q.has('autostart')) void go();

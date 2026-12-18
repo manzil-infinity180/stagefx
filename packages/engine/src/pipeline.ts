@@ -10,7 +10,8 @@
 import { Compositor } from './compositor.ts';
 import { Engine, type Action, type Binding } from './engine.ts';
 import { Frame } from './frame.ts';
-import { GestureTrigger, classify, type Gesture } from './gestures.ts';
+import { GestureTrigger, analyzeHands, type Gesture, type HandReport } from './gestures.ts';
+import type { Box, Hand } from './types.ts';
 import { PLATE_RATE } from './plate.ts';
 import { Vision } from './vision.ts';
 import type { State } from './engine.ts';
@@ -49,6 +50,10 @@ export interface Status {
   t: number;
   armed: string;
   gesture: Gesture | null;
+  /** Per detected hand: what it reads as and why it does or doesn't count (debug overlay, panel). */
+  hands: HandReport[];
+  /** Raw landmarks and face box of the last frame (normalised 0..1, camera orientation). */
+  debug: { hands: Hand[]; face: Box | null };
   /** Gesture hold progress 0..1 (for a ring in the panel, never in the video). */
   holdProgress: number;
   fps: number;
@@ -109,7 +114,7 @@ export class Pipeline {
     this.opts = { base: './', gestures: true, learnSeconds: 4, lockExposure: true, ...opts };
     this.vision = new Vision({ base: this.opts.base! });
     this.trigger = new GestureTrigger(this.opts.gestureHold ?? 0.6, 1.2);
-    this.status = { state: 'starting', effect: null, t: 0, armed: '', gesture: null, holdProgress: 0, fps: 0, timings: { ...ZERO_T }, message: '',
+    this.status = { state: 'starting', effect: null, t: 0, armed: '', gesture: null, hands: [], debug: { hands: [], face: null }, holdProgress: 0, fps: 0, timings: { ...ZERO_T }, message: '',
       learning: false, background: { known: 0, behind: 0 }, passthrough: false, error: null, backgroundThrottled: false, width: 0, height: 0 };
   }
 
@@ -259,7 +264,8 @@ export class Pipeline {
 
     const s = this.frame;
     s.begin(dt, now);
-    const g = this.opts.gestures ? classify(v.hands, this.w / this.h, s.faceBoxNorm) : null;
+    const an = this.opts.gestures ? analyzeHands(v.hands, this.w / this.h, s.faceBoxNorm) : null;
+    const g = an?.gesture ?? null;
     const fired = this.trigger.update(g, now);
     if (fired) this.engine.onGesture(fired, s);
     for (const [a, n] of this.queue.splice(0)) this.engine.do(a, n, s);
@@ -283,6 +289,8 @@ export class Pipeline {
     st.t = this.engine.t;
     st.armed = this.engine.armed;
     st.gesture = g;
+    st.hands = an?.hands ?? [];
+    st.debug = { hands: v.hands, face: an ? s.faceBoxNorm : null };
     st.holdProgress = this.trigger.progress(now);
     st.message = this.engine.message;
     st.learning = learning;
@@ -327,8 +335,11 @@ export class Pipeline {
 
   // ------------------------------------------------------------------ controls (UI, hotkeys, API)
 
-  /** Queue an action for the next frame: vanish | appear | toggle | toggle_visibility. */
-  do(action: Action, effect?: string): void { this.queue.push([action, effect]); }
+  /** Queue an action for the next frame: vanish | appear | toggle | toggle_visibility. Picking an effect ends panic. */
+  do(action: Action, effect?: string): void {
+    if (this.passthrough) this.panic(false);
+    this.queue.push([action, effect]);
+  }
   /** Play the armed effect (or come back). */
   toggle(effect?: string): void { this.do('toggle_visibility', effect ?? 'armed'); }
   setArmed(name: string): void { if (this.engine?.fx[name]?.kind === 'transition') { this.engine.armed = name; this.status.armed = name; this.emit(); } }
@@ -339,7 +350,7 @@ export class Pipeline {
     this.exposureLocked = false;
     if (this.opts.lockExposure) this.input?.applyConstraints({ advanced: [{ exposureMode: 'continuous', whiteBalanceMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {});
   }
-  /** Panic: plain camera right now. Call again to re-enable effects. */
+  /** Panic: plain camera right now, gestures off. Call again (or pick an effect) to re-enable effects. */
   panic(on = !this.passthrough): void {
     this.passthrough = on;
     this.engine?.reset();

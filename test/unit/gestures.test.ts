@@ -39,8 +39,13 @@ describe('classify with gesture zone', () => {
   });
 
   it('palms together at the chest (seen as one hand, any finger states)', () => {
-    for (const fingers of ['1111', '1100', '1000', '0000', '1001'])
+    for (const fingers of ['1111', '1100', '0111', '1001'])
       expect(classify([hand({ ...chest, fingers, tilt: -12 })], ASPECT, FACE)).toBe('hands_together');
+  });
+
+  it('a fist or chin rest at the chest is not palms together', () => {
+    for (const fingers of ['0000', '1000'])
+      expect(classify([hand({ ...chest, fingers, tilt: -12 })], ASPECT, FACE)).toBeNull();
   });
 
   it('palms together at the chest seen as two hands', () => {
@@ -77,8 +82,12 @@ describe('classify with gesture zone', () => {
     expect(classify([a, b], ASPECT, FACE)).toBeNull();
   });
 
-  it('near miss: hand partly out of frame', () => {
-    expect(classify([hand({ wx: 0.8, wy: 1.02, fingers: '1100' })], ASPECT, FACE)).toBeNull();
+  it('near miss: fingers out of frame', () => {
+    expect(classify([hand({ wx: 0.99, wy: 0.9, fingers: '1100' })], ASPECT, FACE)).toBeNull();
+  });
+
+  it('close framing: wrist below the bottom edge still counts if the fingers are in frame', () => {
+    expect(classify([hand({ wx: 0.8, wy: 1.02, fingers: '1100' })], ASPECT, FACE)).toBe('v_sign');
   });
 
   it('nose line is inside the face box', () => {
