@@ -9,6 +9,8 @@ import { ROOT, launch, sleep } from './helpers.ts';
 
 const DIR = ROOT + 'dist/demo';
 const PORT = 8127;
+/** SITE_URL=https://stagefx.pages.dev runs the same check against the deployed site. */
+const LIVE = process.env.SITE_URL;
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.data': 'application/octet-stream', '.css': 'text/css', '.tflite': 'application/octet-stream', '.binarypb': 'application/octet-stream', '.md': 'text/markdown' };
 
 /** Headers for "/*" from _headers (enough for this site). */
@@ -27,6 +29,7 @@ function siteHeaders(): Record<string, string> {
 describe('production build under the site security headers', () => {
   let server: Server;
   beforeAll(async () => {
+    if (LIVE) return;
     execFileSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'ignore' });
     const hdr = siteHeaders();
     server = createServer((req, res) => {
@@ -39,7 +42,7 @@ describe('production build under the site security headers', () => {
     });
     await new Promise<void>((r) => server.listen(PORT, '127.0.0.1', r));
   }, 120_000);
-  afterAll(() => new Promise<void>((r) => server.close(() => r())));
+  afterAll(() => new Promise<void>((r) => (server ? server.close(() => r()) : r())));
 
   it('starts, runs an effect, no CSP violations or errors', async () => {
     const browser = await launch();
@@ -52,7 +55,9 @@ describe('production build under the site security headers', () => {
         (window as unknown as { __csp: string[] }).__csp = [];
         document.addEventListener('securitypolicyviolation', (e) => (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
       });
-      await page.goto(`http://127.0.0.1:${PORT}/?autostart&gestures=0`);
+      await page.goto(`${LIVE ?? `http://127.0.0.1:${PORT}`}/?gestures=0`);
+      // impatient user: several clicks while the models download (used to abort the WASM runtime)
+      for (let i = 0; i < 3; i++) { await page.click('#go').catch(() => {}); await sleep(150); }
       await page.waitForFunction('window.__stagefxReady === true || !!window.__stagefxError', { timeout: 90_000 });
       expect(await page.evaluate(() => window.__stagefxError ?? null)).toBeNull();
       await sleep(5500);

@@ -94,6 +94,35 @@ export function detectMaskChannel(rgba: Uint8ClampedArray): -1 | 0 | 1 {
   return va > vr ? 1 : 0;
 }
 
+/* The legacy MediaPipe runtimes share one global WASM loader: loading them twice in one page (a
+ * double-clicked Start, a retry, a restarted pipeline) aborts with "Module.arguments has been
+ * replaced". So they are loaded once per page and shared; results go to the current Vision. */
+interface Models { seg: LegacySolution; hands: LegacySolution; target: Vision | null }
+let modelsPromise: Promise<Models> | null = null;
+let modelsFailed: unknown = null;
+
+function sharedModels(base: string): Promise<Models> {
+  if (modelsFailed) return Promise.reject(new Error('The effect models failed to load in this page. Reload the page to try again. (' + String((modelsFailed as Error)?.message ?? modelsFailed) + ')'));
+  modelsPromise ??= withScriptLoading(base, () => loadModels(base)).catch((e) => { modelsFailed = e; throw e; });
+  return modelsPromise;
+}
+
+async function loadModels(base: string): Promise<Models> {
+  const v = base + 'vendor/';
+  if (!window.SelfieSegmentation) await loadScript(v + 'selfie_segmentation/selfie_segmentation.js');
+  if (!window.Hands) await loadScript(v + 'hands/hands.js');
+  const m: Models = { seg: null!, hands: null!, target: null };
+  m.seg = new window.SelfieSegmentation!({ locateFile: (f) => v + 'selfie_segmentation/' + f });
+  m.seg.setOptions({ modelSelection: 1, selfieMode: false });
+  m.seg.onResults((r) => { if (r.segmentationMask) m.target?.onMask(r.segmentationMask); });
+  await m.seg.initialize();
+  m.hands = new window.Hands!({ locateFile: (f) => v + 'hands/' + f });
+  m.hands.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5, selfieMode: false });
+  m.hands.onResults((r) => m.target?.onHands(r));
+  await m.hands.initialize();
+  return m;
+}
+
 export class Vision {
   readonly base: string;
   readonly ema: number;
@@ -118,8 +147,7 @@ export class Vision {
   private lum!: CanvasRenderingContext2D;
   private low!: HTMLCanvasElement;
   private lowCtx!: CanvasRenderingContext2D;
-  private seg?: LegacySolution;
-  private handsSol?: LegacySolution;
+  private models?: Models;
 
   constructor(opts: VisionOptions) {
     this.base = opts.base.replace(/\/?$/, '/');
@@ -128,26 +156,19 @@ export class Vision {
 
   /** Load runtimes and models. Sequential on purpose: the legacy runtimes share a global WASM loader (pitfall 1). */
   async init(): Promise<void> {
-    await withScriptLoading(this.base, () => this.initModels());
+    this.models = await sharedModels(this.base);
+    this.models.target = this;
   }
 
-  private async initModels(): Promise<void> {
-    const v = this.base + 'vendor/';
-    if (!window.SelfieSegmentation) await loadScript(v + 'selfie_segmentation/selfie_segmentation.js');
-    if (!window.Hands) await loadScript(v + 'hands/hands.js');
-    this.seg = new window.SelfieSegmentation!({ locateFile: (f) => v + 'selfie_segmentation/' + f });
-    this.seg.setOptions({ modelSelection: 1, selfieMode: false });
-    this.seg.onResults((r) => {
-      if (!r.segmentationMask) return;
-      this.maskCtx.globalCompositeOperation = 'copy';
-      this.maskCtx.drawImage(r.segmentationMask, 0, 0, this.mlW, this.mlH);
-      this.hasMask = true;
-    });
-    await this.seg.initialize();
-    this.handsSol = new window.Hands!({ locateFile: (f) => v + 'hands/' + f });
-    this.handsSol.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5, selfieMode: false });
-    this.handsSol.onResults((r) => { this.hands = r.multiHandLandmarks ?? []; this.handScores = (r.multiHandedness ?? []).map((h) => h.score); });
-    await this.handsSol.initialize();
+  /** Results from the shared models land in whichever Vision is current. */
+  onMask(mask: CanvasImageSource): void {
+    this.maskCtx.globalCompositeOperation = 'copy';
+    this.maskCtx.drawImage(mask, 0, 0, this.mlW, this.mlH);
+    this.hasMask = true;
+  }
+  onHands(r: LegacyResults): void {
+    this.hands = r.multiHandLandmarks ?? [];
+    this.handScores = (r.multiHandedness ?? []).map((h) => h.score);
   }
 
   setSize(w: number, h: number): void {
@@ -173,11 +194,11 @@ export class Vision {
     for (let i = 0; i < px.length; i += 4) sum += px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
     this.brightness = sum / (px.length / 4) / 255;
     const t = performance.now();
-    await this.seg!.send({ image: this.ml });
+    await this.models!.seg.send({ image: this.ml });
     const t2 = performance.now();
     this.timings.seg = t2 - t;
     if (doHands) {
-      await this.handsSol!.send({ image: this.ml });
+      await this.models!.hands.send({ image: this.ml });
       this.timings.hands = performance.now() - t2;
     }
     // CPU copy: same remap + EMA as the GPU pass, at 128px
@@ -190,7 +211,7 @@ export class Vision {
   }
 
   close(): void {
-    this.seg?.close().catch(() => {});
-    this.handsSol?.close().catch(() => {});
+    // the models are shared and kept for the page's lifetime (they can't be loaded twice in one page)
+    if (this.models?.target === this) this.models.target = null;
   }
 }

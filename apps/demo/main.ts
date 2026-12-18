@@ -51,14 +51,22 @@ function renderHud(s: Status) {
     `frame  ${t.total.toFixed(1)} ms\n${gpu.slice(0, 48)}`;
 }
 
+let starting = false;
 async function go() {
   const err = document.getElementById('err')!;
+  const btn = document.getElementById('go') as HTMLButtonElement;
+  if (starting || window.__stagefxReady) return;   // double clicks would start a second pipeline
+  starting = true;
+  btn.disabled = true;
+  btn.textContent = 'Loading effects… (first time ~30 MB)';
+  err.textContent = '';
   try {
     pipeline = new Pipeline({ base: './', gestures: q.get('gestures') !== '0', armed: q.get('armed') ?? undefined,
       sound: (q.get('sound') ?? localStorage.getItem('stagefx-sound') ?? 'me') === 'off' ? 'off' : 'me' });
     void pipeline.sfx.resume();   // the Start click is the user gesture browsers need for audio
     await pipeline.prepare();   // load models before opening the camera so the empty-room frames aren't missed
     const w = +(q.get('w') ?? 1280), h = +(q.get('h') ?? 720);
+    btn.textContent = 'Allow the camera…';
     const cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } }, audio: false });
     pipeline.onStatus((s) => { panel.update(s); renderHud(s); });
     const tick = () => { if (pipeline) { drawDebug(pipeline.status); requestAnimationFrame(tick); } };
@@ -72,6 +80,12 @@ async function go() {
     console.error('[StageFX demo]', e);
     window.__stagefxError = String(e);
     err.textContent = `Could not start: ${(e as Error).message ?? e}`;
+    pipeline?.stop();
+    pipeline = null;
+  } finally {
+    starting = false;
+    btn.disabled = false;
+    btn.textContent = 'Start camera';
   }
 }
 
