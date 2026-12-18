@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "strict": true,
+    "noUncheckedIndexedAccess": false,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "baseUrl": ".",
+    "paths": { "@stagefx/engine": ["packages/engine/src/index.ts"], "@stagefx/panel": ["packages/panel/src/panel.ts"] }
+  },
+  "include": ["packages", "apps", "test/unit", "test/e2e", "vite.config.ts", "vitest.config.ts", "vitest.e2e.config.ts"]
+}
