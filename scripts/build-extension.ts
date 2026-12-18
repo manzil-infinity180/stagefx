@@ -5,7 +5,7 @@
  * MV3 content scripts can't be ES modules, so every entry is bundled as an IIFE. --test also matches
  * http://127.0.0.1/* so the e2e fake-Meet page (same CSP + Trusted Types headers as Meet) gets it. */
 import { build } from 'vite';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -19,6 +19,7 @@ mkdirSync(OUT, { recursive: true });
 for (const name of ['hook', 'bridge', 'popup']) {
   await build({
     configFile: false,
+    publicDir: false,   // public/ is the website's (it has _headers, which Chrome rejects in extensions)
     logLevel: 'warn',
     resolve: { alias: { '@stagefx/engine': ROOT + 'packages/engine/src/index.ts', '@stagefx/panel': ROOT + 'packages/panel/src/panel.ts' } },
     build: {
@@ -37,4 +38,7 @@ if (test) {
 writeFileSync(OUT + 'manifest.json', JSON.stringify(manifest, null, 2));
 cpSync(SRC + 'popup.html', OUT + 'popup.html');
 cpSync(ROOT + 'public/vendor', OUT + 'vendor', { recursive: true });
+// Chrome refuses to load an extension with any file or folder starting with "_"
+const bad = (readdirSync(OUT, { recursive: true }) as string[]).filter((f) => f.split('/').some((part) => part.startsWith('_')));
+if (bad.length) throw new Error('names starting with "_" are reserved in extensions: ' + bad.join(', '));
 console.log(`extension built: ${OUT}`);
