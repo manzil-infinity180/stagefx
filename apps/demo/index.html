@@ -18,20 +18,33 @@
   #start .err{color:#ff8a8a}
   .help{position:fixed;left:16px;bottom:16px;color:#8d96a8;font-size:12px;line-height:1.6}
   #hud{position:fixed;left:16px;top:16px;z-index:5;font:11px/1.5 ui-monospace,Menlo,monospace;color:#9fe8b0;background:rgba(0,0,0,.55);padding:8px 10px;border-radius:8px;white-space:pre}
+  .top{position:fixed;right:16px;top:14px;z-index:20;display:flex;gap:10px}
+  .top a{display:inline-flex;align-items:center;gap:6px;color:#e8ecf3;text-decoration:none;font-size:13px;padding:7px 12px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12)}
+  .top a:hover{background:rgba(255,255,255,.16)}
+  .top svg{width:16px;height:16px;fill:currentColor}
+  #start h1{font:700 28px system-ui;margin:0 0 6px}
+  #start .links a{color:#8fb0ff}
   kbd{background:#252a36;border-radius:4px;padding:0 5px;color:#cfd6e4}
 </style>
 </head>
 <body>
 <main><div class="stage mirror" id="stage"><video id="out" autoplay playsinline muted></video><canvas id="dbg"></canvas></div></main>
 <pre id="hud"></pre>
+<nav class="top">
+  <a href="https://github.com/manzil-infinity180/stagefx#use-it-in-google-meet" target="_blank" rel="noopener noreferrer">Use it in Google Meet</a>
+  <a href="https://github.com/manzil-infinity180/stagefx" target="_blank" rel="noopener noreferrer" title="Source code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+</nav>
 <div class="help">
   Gestures (hold ~½ s): 🙏 palms together under your chin = armed effect · ✌️ storm / 🤘 glitch held up beside your shoulder (not over your face) · same again to come back<br>
-  Keys (click the page first): <kbd>1</kbd>–<kbd>3</kbd> effect on/off · <kbd>0</kbd> panic: plain camera, again to resume · <kbd>B</kbd> re-learn room · <kbd>M</kbd> mirror preview · <kbd>S</kbd> sound · <kbd>D</kbd> debug
+  Keys (click the page first): <kbd>1</kbd>–<kbd>5</kbd> effect on/off · <kbd>0</kbd> panic: plain camera, again to resume · <kbd>B</kbd> re-learn room · <kbd>M</kbd> mirror preview · <kbd>S</kbd> sound · <kbd>D</kbd> debug
 </div>
 <div id="start"><div style="text-align:center">
+  <h1>StageFX</h1>
+  <p>Vanish into crows, lightning, glitch, ash or a teleport beam, live on your webcam.<br>Palms together to vanish, again to come back.</p>
   <button id="go">Start camera</button>
   <p>After starting, step out of the frame for ~4 seconds so StageFX learns the empty room.<br>Everything runs locally in your browser. No video leaves this machine.</p>
   <p class="err" id="err"></p>
+  <p class="links"><a href="https://github.com/manzil-infinity180/stagefx" target="_blank" rel="noopener noreferrer">Open source on GitHub</a> · works best in Chrome on a laptop</p>
 </div></div>
 <script type="module" src="./main.ts"></script>
 </body>

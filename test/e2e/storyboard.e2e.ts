@@ -8,7 +8,9 @@ import type { Snapshot } from '../../packages/engine/src/index.ts';
 
 const FX = process.env.FX ?? 'storm';
 const MOMENTS: Record<string, { vanish: number[]; appear: number[] }> = {
-  storm: { vanish: [0.12, 0.165, 0.255, 0.335, 0.415, 0.505, 0.54, 0.625, 0.745], appear: [0.2, 0.425, 0.6] },
+  ash: { vanish: [0.2, 0.35, 0.5, 0.65, 0.8], appear: [0.3, 0.55, 0.8] },
+  teleport: { vanish: [0.15, 0.3, 0.5, 0.7, 0.9], appear: [0.3, 0.55, 0.8] },
+  storm: { vanish: [0.06, 0.105, 0.185, 0.265, 0.345, 0.425, 0.46, 0.555, 0.685], appear: [0.12, 0.365, 0.55] },
 };
 
 describe(`storyboard ${FX}`, () => {

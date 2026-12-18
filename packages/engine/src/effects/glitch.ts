@@ -9,10 +9,9 @@ import { gauss, rand, seg, smooth } from '../util.ts';
 
 interface Cell { cx: number; cy: number; n: number }
 
-const voxelColor = (): string => {
-  const k = Math.random();
-  return `rgb(${(40 + 60 * k) | 0},${(200 + 50 * k) | 0},255)`;
-};
+/** 8 shades of cyan: a fixed palette keeps the glow sprites cached (one per colour). */
+const VOXEL_COLORS = Array.from({ length: 8 }, (_, i) => { const k = i / 7; return `rgb(${(40 + 60 * k) | 0},${(200 + 50 * k) | 0},255)`; });
+const voxelColor = (): string => VOXEL_COLORS[(Math.random() * VOXEL_COLORS.length) | 0];
 
 export class Glitch implements TransitionEffect {
   readonly kind = 'transition';

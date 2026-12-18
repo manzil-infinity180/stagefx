@@ -61,17 +61,45 @@ export class Particles {
   clear(): void { this.p = []; }
 }
 
-/** Draw sprites one fill each: one fill over many overlapping polygons XORs them (pitfall 4). */
+/** Soft round glow per colour, rendered once (shadowBlur per sprite is far too slow: 5 fps with ash). */
+const halos = new Map<string, HTMLCanvasElement | OffscreenCanvas>();
+function halo(color: string): HTMLCanvasElement | OffscreenCanvas {
+  let c = halos.get(color);
+  if (!c) {
+    if (halos.size >= 48) halos.clear();   // effects should use a small palette; never grow without bound
+    c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(64, 64) : Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
+    const g = (c.getContext('2d') as CanvasRenderingContext2D), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, color); grad.addColorStop(0.25, color); grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalAlpha = 0.55;
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    halos.set(color, c);
+  }
+  return c;
+}
+
+/** Draw sprites one fill each: one fill over many overlapping polygons XORs them (pitfall 4).
+ * Glowing sprites get an additive halo pass first, then every shape is filled on top. */
 export function drawSprites(ctx: CanvasRenderingContext2D, list: Sprite[]): void {
   const frames = crowFrames(), sh = shapes();
+  const fadeOf = (q: Sprite) => (q.max ? clamp01((q.max - (q.life ?? 0)) / 0.25) : 1);
   ctx.save();
+  ctx.shadowBlur = 0;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   for (const q of list) {
-    const fade = q.max ? clamp01((q.max - (q.life ?? 0)) / 0.25) : 1;
+    if (!q.glow || q.kind === 'spark') continue;
+    const fade = fadeOf(q), r = q.size * (0.4 + 0.6 * fade) + q.glow * 1.6;
+    ctx.globalAlpha = fade;
+    ctx.drawImage(halo(q.color), q.x - r, q.y - r, 2 * r, 2 * r);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (const q of list) {
+    const fade = fadeOf(q);
     const s = q.size * (0.4 + 0.6 * fade);
     if (s < 0.6) continue;
     if (q.kind === 'spark') {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.shadowBlur = 0;
       ctx.strokeStyle = q.color; ctx.lineWidth = Math.max(1, s); ctx.globalAlpha = fade;
       ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - (q.vx ?? 0) * 0.03 * s, q.y - (q.vy ?? 0) * 0.03 * s); ctx.stroke();
       continue;
@@ -80,7 +108,6 @@ export function drawSprites(ctx: CanvasRenderingContext2D, list: Sprite[]): void
     ctx.setTransform(c, sn, -sn, c, q.x, q.y);
     ctx.globalAlpha = q.glow ? fade : 1;
     ctx.fillStyle = q.color;
-    if (q.glow) { ctx.shadowColor = q.color; ctx.shadowBlur = q.glow; } else ctx.shadowBlur = 0;
     const path = q.kind === 'crow' ? frames[(Math.abs(Math.sin(q.phase ?? 0)) * 7.99) | 0] : sh[q.kind];
     if (path) ctx.fill(path);
   }

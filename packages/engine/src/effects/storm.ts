@@ -4,7 +4,7 @@
  * Aftershocks hit the spot where you stood and arcs crackle on the ground.
  * Appear: your invisible outline crackles, the mega-strike brings you back, electricity fades off you.
  *
- * Bolts keep their shape for their whole life (~0.38 s) and flicker like real lightning: a few return
+ * Bolts keep their shape for their whole life (~0.28 s) and flicker like real lightning: a few return
  * strokes and an afterglow. Everything is drawn additively ('lighter') without shadowBlur (too slow). */
 import { makeNoise, type Noise } from '../noise.ts';
 import { Particles } from '../particles.ts';
@@ -45,19 +45,19 @@ function makeBolt(x0: number, y0: number, x1: number, y1: number, width: number,
       paths.push([boltPath(bx, by, bx + side * rand(20, 80) * unit, by + rand(20, 90) * unit, 0.3, 4), Math.max(0.8, width * 0.25)]);
     }
   }
-  return { paths, born, life: 0.38, power };
+  return { paths, born, life: 0.28, power };
 }
 
 /** The 4 return strokes of a bolt `a` seconds after it struck (what lights up the room). */
 export function strokes(a: number): number {
   if (a < 0) return 0;
   let v = 0;
-  [0, 0.055, 0.12, 0.19].forEach((p, k) => { if (a >= p) v = Math.max(v, Math.pow(0.78, k) * Math.exp(-(a - p) / 0.03)); });
+  [0, 0.04, 0.085, 0.135].forEach((p, k) => { if (a >= p) v = Math.max(v, Math.pow(0.75, k) * Math.exp(-(a - p) / 0.022)); });
   return v;
 }
 /** Brightness of the bolt itself: return strokes, then an afterglow. */
 export function flicker(a: number): number {
-  return a < 0 ? 0 : Math.max(strokes(a), 0.28 * Math.exp(-a / 0.12));
+  return a < 0 ? 0 : Math.max(strokes(a), 0.25 * Math.exp(-a / 0.08));
 }
 
 function strokePath(ctx: CanvasRenderingContext2D, pts: Pt[]): void {
@@ -89,8 +89,8 @@ const SPARK_MOTION = (u: number) => ({ gravity: 900 * u, drag: 1.2 });
 
 /** When things happen, as fractions of the duration. Shared by the visuals and the sound. */
 export const STORM_TIMELINE = {
-  vanish: { strikes: [0.16, 0.25, 0.33, 0.41], mega: 0.5, after: [0.62, 0.74], crawl: [0.06, 0.5] },
-  appear: { strikes: [0.12, 0.2, 0.28, 0.35], mega: 0.42, after: [0.55, 0.66], crawl: [0.04, 0.8] },
+  vanish: { strikes: [0.1, 0.18, 0.26, 0.34], mega: 0.42, after: [0.55, 0.68], crawl: [0.03, 0.42] },
+  appear: { strikes: [0.08, 0.15, 0.22, 0.29], mega: 0.36, after: [0.5, 0.62], crawl: [0.02, 0.75] },
 } as const;
 
 export class Storm implements TransitionEffect {
@@ -110,8 +110,8 @@ export class Storm implements TransitionEffect {
   private impact: { at: Pt; born: number } | null = null;
 
   constructor(o: { vanish?: number; appear?: number } = {}) {
-    this.vanish = o.vanish ?? 3.4;
-    this.appear = o.appear ?? 3.0;
+    this.vanish = o.vanish ?? 2.2;
+    this.appear = o.appear ?? 2.0;
   }
 
   start(mode: Mode, s: FrameState): void {

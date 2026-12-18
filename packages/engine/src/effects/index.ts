@@ -2,3 +2,5 @@
 import './crows.ts';
 import './storm.ts';
 import './glitch.ts';
+import './ash.ts';
+import './teleport.ts';

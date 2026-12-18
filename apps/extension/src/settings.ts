@@ -15,7 +15,7 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings & Record<string, unknown> = { enabled: true, alwaysOn: false, armed: 'crows', sound: 'everyone', gestures: true };
-export const EFFECTS = ['crows', 'storm', 'glitch'];
+export const EFFECTS = ['crows', 'storm', 'glitch', 'ash', 'teleport'];
 
 /** Keep only known keys with valid values (the page can post messages too). */
 export function clean(x: unknown): Settings {

@@ -9,9 +9,9 @@ import type { Browser, Page } from 'puppeteer-core';
 import type { Snapshot } from '../../packages/engine/src/index.ts';
 import { act, launch, meanDiff, openDemo, savePng, sleep, snapshot, status, waitFor } from './helpers.ts';
 
-const EFFECTS = ['crows', 'storm', 'glitch'] as const;
+const EFFECTS = ['crows', 'storm', 'glitch', 'ash', 'teleport'] as const;
 /** Mid-vanish sample points (t in 0..1) where each effect is clearly visible. */
-const MID: Record<string, [number, number]> = { crows: [0.3, 0.5], storm: [0.3, 0.55], glitch: [0.4, 0.6] };
+const MID: Record<string, [number, number]> = { crows: [0.3, 0.5], storm: [0.3, 0.55], glitch: [0.4, 0.6], ash: [0.4, 0.6], teleport: [0.45, 0.65] };
 
 /** Wait (in the page) until the running transition reaches progress t, then grab that frame. */
 const snapAt = (page: Page, t: number): Promise<Snapshot> =>
@@ -53,6 +53,8 @@ describe.each(EFFECTS)('effect %s', (name) => {
     before = await snapshot(page);
     savePng(`${name}_1_before`, before.output);
 
+    // sample fps (0.5 s windows) all through the effect, its leftover particles and the appear
+    await page.evaluate(() => { const w = window as unknown as { __fps: number[] }; w.__fps = []; setInterval(() => w.__fps.push(window.__stagefx!.status.fps), 500); });
     await act(page, 'vanish', name);
     await waitFor(page, (s) => s.state === 'vanishing', 5000);
     mid = [await snapAt(page, MID[name][0]), await snapAt(page, MID[name][1])];
@@ -71,9 +73,15 @@ describe.each(EFFECTS)('effect %s', (name) => {
     after = await snapshot(page);
     savePng(`${name}_6_after`, after.output);
     r.fps = (await status(page)).fps;
+    const log = await page.evaluate(() => (window as unknown as { __fps: number[] }).__fps.slice(1));
+    r.minFps = Math.min(...log);
   }, 120_000);
 
   afterAll(async () => { await browser?.close(); });
+
+  it('stays smooth while the effect runs (min fps over 0.5 s windows)', () => {
+    expect(r.minFps).toBeGreaterThan(process.env.STAGEFX_GL === 'swiftshader' ? 0 : 20);
+  });
 
   it('sees the person before the effect', () => {
     r.personCells = before.mask.filter((m) => m > 0.5).length;

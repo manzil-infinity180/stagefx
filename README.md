@@ -4,7 +4,7 @@ Real-time, gesture-triggered camera effects for video calls. Put your palms toge
 
 Inspired by a viral "vanish into crows" clip. Strict TypeScript, WebGL2 and MediaPipe, no server.
 
-**Status:** three effects (crows, storm, glitch) with sound, a demo page and a Google Meet extension. More effects and a desktop app (for native Zoom/Teams) are planned.
+**Status:** five effects (crows, storm, glitch, ash, teleport) with sound, a demo page and a Google Meet extension. More effects and a desktop app (for native Zoom/Teams) are planned.
 
 ## Play with it
 
@@ -49,7 +49,7 @@ Click **Start camera**, then **step out of frame for ~4 s** so StageFX learns th
 
 One-hand signs only count beside the body and below your nose. In front of your chest they read as "palms together", and near your face they are ignored (that is what stops a hand on the chin from triggering anything).
 
-Keys on the demo page (click the page first): `1` crows · `2` storm · `3` glitch (same key again brings you back) · `0` panic (plain camera; again, or any effect key = effects back on) · `B` re-learn room · `M` mirror the preview · `S` sound · `D` debug (hand skeletons, face box, fps HUD, why a gesture didn't count). The floating panel has the same buttons, an **★ armed** slot per effect, a hold-progress ring and status. The panel and HUD are DOM, never part of the video.
+Keys on the demo page (click the page first): `1` crows · `2` storm · `3` glitch · `4` ash · `5` teleport (same key again brings you back) · `0` panic (plain camera; again, or any effect key = effects back on) · `B` re-learn room · `M` mirror the preview · `S` sound · `D` debug (hand skeletons, face box, fps HUD, why a gesture didn't count). The floating panel has the same buttons, an **★ armed** slot per effect, a hold-progress ring and status. The panel and HUD are DOM, never part of the video.
 
 ## Use it in Google Meet
 
@@ -59,7 +59,7 @@ npm run build:ext      # -> dist/extension
 
 1. Chrome → `chrome://extensions` → turn on **Developer mode** (top right) → **Load unpacked** → pick `dist/extension`.
 2. Open a meeting. In **Settings → Video → Camera**, pick **StageFX Camera**. Your self-view now runs through StageFX and the StageFX panel appears in the bottom right.
-3. Step out of frame for ~4 s once, so the room is learned. Then gesture, click the panel, or use **Alt+Shift+1/2/3** (effects), **Alt+Shift+0** (panic), **Alt+Shift+S** (sound), **Alt+Shift+B** (re-learn room).
+3. Step out of frame for ~4 s once, so the room is learned. Then gesture, click the panel, or use **Alt+Shift+1–5** (effects), **Alt+Shift+0** (panic), **Alt+Shift+S** (sound), **Alt+Shift+B** (re-learn room).
 4. Switch back to your normal camera any time; StageFX stops and the camera light behaves normally.
 
 The toolbar icon (puzzle piece → StageFX) holds the settings: which effect palms-together plays, sound mode, gestures on/off, "use StageFX for every camera", and the master switch. After rebuilding, press the reload icon on the extension card and reload the Meet tab.
@@ -79,7 +79,9 @@ Each effect has a synthesised sound (WebAudio, no audio files): crows = thump, w
 | | Vanish | Appear |
 |---|---|---|
 | 🐦‍⬛ **crows** (the reference meme) | red flash, colour drains, body turns to a black silhouette, breaks up along an organic noise front; every patch becomes crows and feathers flying out, some at the lens | birds fly in from the edges along curves to points on your body, silhouette fills in dark, colour returns |
-| ⚡ **storm** | room goes dark blue, electric outline, three lightning strikes, white flash, gone in falling sparks | the same in reverse |
+| ⚡ **storm** | the room goes dark, electricity crawls over you (and shoots from your fingertips), four flickering strikes, then three bolts converge on your head: white-out, sparks, gone | your outline crackles, the mega-strike brings you back |
+| 🔥 **ash** | a fiery front burns across you, the edges glow orange, you crumble into embers and ash that drift up | you re-form out of the fire, embers rising off you |
+| 🛸 **teleport** | a column of light, a scanner ring sweeps down; above it you are gone, below it you flicker like a hologram | the ring sweeps down and prints you back in |
 | 👾 **glitch** | RGB split, tearing, scanlines, pixelation, then the body uploads as cyan voxels rising off screen | voxels rain back in and the picture re-assembles |
 
 A new effect is one file in `packages/engine/src/effects/` plus one import line in `effects/index.ts`. It shows up in the panel and the hotkeys automatically.
