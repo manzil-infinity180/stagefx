@@ -80,7 +80,7 @@ void main() {
   float L = lum(col);
   col = mix(col, vec3(L), uDesat);
   col *= 1. - uGlobalDark;
-  col = mix(col, uTint.rgb * L * 1.5, uTint.a);
+  col = mix(col, uTint.rgb * lum(col) * 1.5, uTint.a);   // after darkening, so the tint keeps it dark
   if (uScan > 0. && mod(floor(px.y), 3.) < 1.) col *= 1. - .3 * uScan;
   col = mix(col, vec3(1.), uFlash);
   o = vec4(col, 1.);
