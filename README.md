@@ -2,9 +2,35 @@
 
 Real-time, gesture-triggered camera effects for video calls. Put your palms together at your chest and dissolve into a flock of crows; do it again and they fly back and re-form you. Everything runs locally in the browser: no frame, mask or landmark ever leaves the machine.
 
-Built from `StageFX_Build_Spec.md` (in `~/Downloads`), porting the `stagefx-live` prototype to strict TypeScript.
+Inspired by a viral "vanish into crows" clip. Strict TypeScript, WebGL2 and MediaPipe, no server.
 
-**Status: phase 2 of 5.** Engine + demo (phase 1) and the Google Meet extension (phase 2) are built; phase 2 is waiting on the manual Meet checklist below. Sound effects (from phase 3) are in too.
+**Status:** three effects (crows, storm, glitch) with sound, a demo page and a Google Meet extension. More effects and a desktop app (for native Zoom/Teams) are planned.
+
+## Play with it
+
+You need Node 22+ and Google Chrome.
+
+```bash
+git clone https://github.com/manzil-infinity180/stagefx && cd stagefx
+npm install
+npm run dev          # demo page: http://127.0.0.1:8123
+npm run build:ext    # Meet extension: dist/extension
+```
+
+**Getting StageFX into a video call.** Chrome keeps tabs apart, so the demo page can't change what Meet sees. There are two ways in:
+
+| | **Chrome extension** (included) | **Virtual camera app** (no extension) |
+|---|---|---|
+| How | Runs StageFX inside the Meet tab and adds "StageFX Camera" to Meet's camera list | Install [OBS](https://obsproject.com) (free), capture the StageFX demo window, click "Start Virtual Camera" |
+| Setup | About 1 minute, once: Load unpacked | Install OBS, set up the scene and crop the window |
+| Works in | Google Meet in Chrome | Any app: Meet, Zoom, Teams desktop, Slack |
+| Sound to the call | Built in | Needs extra audio routing (a virtual audio device) |
+| Panel and keys | Inside Meet | In a separate window; you have to switch to it |
+| Quality | Direct, no added delay | Screen capture adds some delay and blur |
+
+**Extension:** see [Use it in Google Meet](#use-it-in-google-meet) below.
+
+**OBS (any app):** run the demo (`npm run dev`), click Start camera, press `M` so the preview isn't mirrored. In OBS: Sources → + → Window Capture → the Chrome window with the demo; crop to the video (Alt-drag the edges); then **Start Virtual Camera**. In Zoom/Teams/Meet pick **OBS Virtual Camera**. Control the effects with gestures, or click the demo window and use the keys.
 
 ## Try it
 
@@ -78,13 +104,15 @@ Layout: `packages/engine` (TS core), `packages/panel` (DOM panel and hotkeys), `
 
 ```bash
 npm test               # unit (Vitest): classifier, trigger timing, state machine, noise, particles, mask helpers
-npm run fakecam        # once: builds test/.cache/fakecam*.y4m from test/clips/reference_meme.mp4
+npm run fakecam        # once: builds test/.cache/fakecam*.y4m from test/clips/reference_meme.mp4 (not included, see below)
 npm run test:e2e       # Chrome + fake webcam (Puppeteer, uses your installed Chrome)
 npm run contact-sheet  # test/output/contact-sheet.jpg from the e2e frames
 RECORD_VIDEO=1 npx vitest run --config vitest.e2e.config.ts test/e2e/record.e2e.ts   # test/output/stagefx-phase1.mp4
 ```
 
-The fake webcam is the reference meme, cropped to the monitor's webcam view and re-sequenced: empty room for 4.5 s, then the person, with "palms together" at 10.1 s and 19.1 s. The e2e suite checks:
+Unit tests run out of the box (the landmark and mask fixtures they replay are in `test/fixtures`). The end-to-end tests need a fake webcam clip that is not in this repo, because it comes from someone else's video: put a clip of a person in front of a webcam at `test/clips/reference_meme.mp4` and adjust the crop and timings at the top of `scripts/make-fakecam.sh` (empty room first, then the person, palms together twice).
+
+Our fake webcam was the reference meme, cropped to the monitor's webcam view and re-sequenced: empty room for 4.5 s, then the person, with "palms together" at 10.1 s and 19.1 s. The e2e suite checks:
 - **Every effect:** a mid-vanish frame differs strongly from the input; the hidden frame matches the empty room inside the person region; the frame after appear matches the input; no console errors.
 - **Gestures:** on the real footage, exactly one vanish and one appear, inside the two gesture windows, with no false triggers.
 - **Controls:** hotkeys work and are ignored while typing; panic works; a throwing effect falls back to the plain camera; stopping the output turns the camera off.

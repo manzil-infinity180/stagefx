@@ -3,3 +3,6 @@ dist/
 test/.cache/
 test/output/
 .DS_Store
+
+# test clips are not redistributable: bring your own (see README > Tests)
+test/clips/*.mp4
