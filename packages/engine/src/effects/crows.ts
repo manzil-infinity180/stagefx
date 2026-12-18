@@ -5,6 +5,7 @@
 import { makeNoise, type Noise } from '../noise.ts';
 import { Particles, drawSprites, type ParticleKind, type Sprite } from '../particles.ts';
 import { register } from '../registry.ts';
+import type { SoundKit } from '../sfx.ts';
 import type { FrameState, Mode, TransitionEffect, Uniforms } from '../types.ts';
 import { gauss, pulse, rand, seg, smooth } from '../util.ts';
 
@@ -17,6 +18,23 @@ export interface CrowsOptions { vanish?: number; appear?: number; crows?: number
 
 export class Crows implements TransitionEffect {
   readonly kind = 'transition';
+
+  /** Whoosh + a flock of wing flaps + caws. Vanish: burst outwards from ~0.6 s. Appear: they converge. */
+  sound(k: SoundKit, mode: Mode, T: number): void {
+    const out = mode === 'vanish';
+    k.scale = out ? 3 : 2.2;
+    const b0 = T * (out ? 0.18 : 0.3), b1 = T * (out ? 0.62 : 0.88);
+    k.noise({ at: 0, dur: 0.5, gain: 0.25, type: 'lowpass', freq: 180, freqEnd: 60, attack: 0.01 });   // the red flash "thud"
+    k.noise({ at: out ? b0 - 0.15 : b0, dur: b1 - b0 + 0.6, gain: 0.35, freq: out ? 400 : 2600, freqEnd: out ? 2600 : 400, q: 0.7, attack: out ? 0.2 : 0.6 });
+    const flaps = 34;
+    for (let i = 0; i < flaps; i++) {
+      const u = i / flaps, at = b0 + (b1 - b0 + 0.5) * (out ? Math.pow(u, 1.4) : 1 - Math.pow(1 - u, 1.4)) + Math.random() * 0.05;
+      const near = out ? 1 - u * 0.6 : 0.4 + u * 0.6;
+      k.noise({ at, dur: 0.07 + Math.random() * 0.05, gain: 0.22 * near, freq: 700 + Math.random() * 900, q: 1.4, attack: 0.008, pan: (Math.random() * 2 - 1) * 0.8 });
+    }
+    const caws = out ? [b0 + 0.05, b0 + 0.45, b0 + 0.95, b1 + 0.25] : [b0 + 0.2, b1 - 0.2];
+    caws.forEach((at, i) => k.caw({ at, gain: 0.32 - i * 0.04, pitch: 0.85 + Math.random() * 0.35, dur: 0.2 + Math.random() * 0.12, pan: (Math.random() * 2 - 1) * 0.6 }));
+  }
   name = 'crows';
   label = '🐦‍⬛ Crows';
   vanish: number; appear: number;

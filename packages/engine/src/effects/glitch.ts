@@ -3,6 +3,7 @@
 import { makeNoise, type Noise } from '../noise.ts';
 import { Particles, drawSprites, type Sprite } from '../particles.ts';
 import { register } from '../registry.ts';
+import type { SoundKit } from '../sfx.ts';
 import type { FrameState, Mode, TransitionEffect, Uniforms } from '../types.ts';
 import { gauss, rand, seg, smooth } from '../util.ts';
 
@@ -15,6 +16,23 @@ const voxelColor = (): string => {
 
 export class Glitch implements TransitionEffect {
   readonly kind = 'transition';
+
+  /** Bit-crushed blips and static; the upload is a rising (vanish) or falling (appear) arpeggio. */
+  sound(k: SoundKit, mode: Mode, T: number): void {
+    k.scale = 2.8;
+    const notes = [220, 277, 330, 440, 554, 660, 880, 1109, 1320, 1760];
+    for (let i = 0; i < 14; i++) {
+      const at = Math.random() * T * 0.35;
+      k.tone({ at, dur: 0.03 + Math.random() * 0.06, gain: 0.12, freq: notes[(Math.random() * notes.length) | 0], type: 'square', crush: true, pan: Math.random() * 1.6 - 0.8 });
+      if (i % 3 === 0) k.noise({ at, dur: 0.05, gain: 0.15, type: 'highpass', freq: 3000, attack: 0.001 });
+    }
+    const a0 = T * 0.35, a1 = T * 0.85, n = 16;
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1), f = notes[0] * Math.pow(2, (mode === 'vanish' ? u : 1 - u) * 3);
+      k.tone({ at: a0 + (a1 - a0) * u, dur: 0.06, gain: 0.1, freq: f, type: 'square', crush: true });
+    }
+    k.tone({ at: a1, dur: 0.25, gain: 0.12, freq: mode === 'vanish' ? 1760 : 220, freqEnd: mode === 'vanish' ? 3520 : 110, type: 'sawtooth', crush: true });
+  }
   name = 'glitch';
   label = '👾 Glitch';
   vanish: number; appear: number;

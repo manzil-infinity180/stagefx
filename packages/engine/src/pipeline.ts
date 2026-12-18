@@ -10,6 +10,7 @@
 import { Compositor } from './compositor.ts';
 import { Engine, type Action, type Binding } from './engine.ts';
 import { Frame } from './frame.ts';
+import { Sfx, type SoundMode } from './sfx.ts';
 import { GestureTrigger, analyzeHands, type Gesture, type HandReport } from './gestures.ts';
 import type { Box, Hand } from './types.ts';
 import { PLATE_RATE } from './plate.ts';
@@ -38,6 +39,9 @@ export interface PipelineOptions {
   lockExposure?: boolean;
   /** Use canvas.captureStream instead of the breakout box (throttled in background tabs). */
   forceCanvasLoop?: boolean;
+  /** Sound effects: pass a shared Sfx (the extension mixes it into the call), or a mode for a new one. */
+  sfx?: Sfx;
+  sound?: SoundMode;
 }
 
 /** Per-stage ms (EMA). wait = blocked waiting for the next camera frame; loop = full frame period. */
@@ -110,8 +114,14 @@ export class Pipeline {
   private snapReq: ((s: Snapshot) => void)[] = [];
   private video?: HTMLVideoElement;
 
+  /** Sound effects (shared with the caller if passed in options). */
+  readonly sfx: Sfx;
+  private ownSfx: boolean;
+
   constructor(opts: PipelineOptions = {}) {
     this.opts = { base: './', gestures: true, learnSeconds: 4, lockExposure: true, ...opts };
+    this.ownSfx = !opts.sfx;
+    this.sfx = opts.sfx ?? new Sfx({ mode: opts.sound ?? 'me' });
     this.vision = new Vision({ base: this.opts.base! });
     this.trigger = new GestureTrigger(this.opts.gestureHold ?? 0.6, 1.2);
     this.status = { state: 'starting', effect: null, t: 0, armed: '', gesture: null, hands: [], debug: { hands: [], face: null }, holdProgress: 0, fps: 0, timings: { ...ZERO_T }, message: '',
@@ -133,6 +143,7 @@ export class Pipeline {
     const st = track.getSettings();
     this.resize(st.width || 1280, st.height || 720);
     this.engine = new Engine({ effects: this.opts.effects, effectOptions: this.opts.effectOptions, bindings: this.opts.bindings, armed: this.opts.armed });
+    this.engine.onStart = (e, mode) => this.sfx.play(e.sound?.bind(e), mode, mode === 'vanish' ? e.vanish : e.appear);
     const p = this, v = this.vision;
     this.frame = new Frame({
       get w() { return p.w; }, get h() { return p.h; },
@@ -392,6 +403,7 @@ export class Pipeline {
     try { this.input.stop(); } catch { /* ignore */ }
     if (this.video) this.video.srcObject = null;
     this.vision.close();
+    if (this.ownSfx) this.sfx.close();
     this.compositor?.destroy();
     this.emit();
   }

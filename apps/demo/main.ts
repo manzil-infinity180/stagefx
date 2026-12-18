@@ -1,8 +1,9 @@
 /* Demo page: real camera -> StageFX pipeline -> <video>. Also the e2e test harness (window.__stagefx). */
-import { Pipeline, type Status } from '@stagefx/engine';
+import { Pipeline, renderSound, type Status } from '@stagefx/engine';
 import { mountPanel } from '@stagefx/panel';
 
-declare global { interface Window { __stagefx?: Pipeline; __stagefxReady?: boolean; __stagefxError?: string } }
+declare global { interface Window { __stagefx?: Pipeline; __stagefxReady?: boolean; __stagefxError?: string; __stagefxRenderSound?: typeof renderSound } }
+window.__stagefxRenderSound = renderSound;   // e2e: render effect sounds offline
 
 const q = new URLSearchParams(location.search);
 const video = document.getElementById('out') as HTMLVideoElement;
@@ -11,8 +12,9 @@ let pipeline: Pipeline | null = null;
 
 const stage = document.getElementById('stage') as HTMLDivElement;
 const dbg = document.getElementById('dbg') as HTMLCanvasElement;
-let showDebug = q.get('debug') !== '0';
-const panel = mountPanel(() => pipeline, { onMirror: () => stage.classList.toggle('mirror') });
+let showDebug = q.get('debug') === '1';
+const panel = mountPanel(() => pipeline, { onMirror: () => stage.classList.toggle('mirror'), debug: showDebug,
+  onSound: (m) => localStorage.setItem('stagefx-sound', m) });
 
 /** Hand skeletons, face box and nose line over the preview (page only, never in the output). */
 const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
@@ -42,6 +44,7 @@ function renderHud(s: Status) {
   const gl = pipeline?.compositor?.gl;
   const dbg = gl?.getExtension('WEBGL_debug_renderer_info');
   const gpu = gl && dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '?';
+  hud.hidden = !showDebug;
   hud.textContent =
     `${s.width}x${s.height}  ${s.fps.toFixed(1)} fps\n` +
     `vision ${t.vision.toFixed(1)} ms\ngpu    ${t.gpu.toFixed(1)} ms\nfx     ${t.fx.toFixed(1)} ms\nout    ${t.out.toFixed(1)} ms\n` +
@@ -51,7 +54,9 @@ function renderHud(s: Status) {
 async function go() {
   const err = document.getElementById('err')!;
   try {
-    pipeline = new Pipeline({ base: './', gestures: q.get('gestures') !== '0', armed: q.get('armed') ?? undefined });
+    pipeline = new Pipeline({ base: './', gestures: q.get('gestures') !== '0', armed: q.get('armed') ?? undefined,
+      sound: (q.get('sound') ?? localStorage.getItem('stagefx-sound') ?? 'me') === 'off' ? 'off' : 'me' });
+    void pipeline.sfx.resume();   // the Start click is the user gesture browsers need for audio
     await pipeline.prepare();   // load models before opening the camera so the empty-room frames aren't missed
     const w = +(q.get('w') ?? 1280), h = +(q.get('h') ?? 720);
     const cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } }, audio: false });
@@ -71,5 +76,5 @@ async function go() {
 }
 
 document.getElementById('go')!.addEventListener('click', go);
-window.addEventListener('keydown', (e) => { if (e.code === 'KeyD' && !e.altKey && !e.metaKey && !e.ctrlKey) showDebug = !showDebug; });
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyD' && !e.altKey && !e.metaKey && !e.ctrlKey) { showDebug = !showDebug; panel.setDebug(showDebug); } });
 if (q.has('autostart')) void go();

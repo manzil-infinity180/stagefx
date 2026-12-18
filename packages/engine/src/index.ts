@@ -9,6 +9,7 @@ export { Engine, DEFAULT_BINDINGS, type Action, type Binding, type State, type E
 export { Frame, type FrameSource } from './frame.ts';
 export { analyzeHands, MAX_TILT, type Analysis, type HandReport } from './gestures.ts';
 export { classify, classifyHand, fingerKey, faceBoxFromMask, inZone, noseLine, handTilt, atChestCentre, isHandsTogether, GestureTrigger, GESTURES, type Gesture } from './gestures.ts';
+export { Sfx, SOUND_MODES, renderSound, type SoundKit, type SoundMode } from './sfx.ts';
 export { Pipeline, type PipelineOptions, type Status, type Snapshot, type Timings } from './pipeline.ts';
 export { Vision, detectMaskChannel, remapMask } from './vision.ts';
 export { Compositor, DEFAULT_UNIFORMS } from './compositor.ts';

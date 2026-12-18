@@ -4,7 +4,7 @@ Real-time, gesture-triggered camera effects for video calls. Put your palms toge
 
 Built from `StageFX_Build_Spec.md` (in `~/Downloads`), porting the `stagefx-live` prototype to strict TypeScript.
 
-**Status: phase 1 of 5 (engine + demo) is done.** The Meet extension is phase 2.
+**Status: phase 2 of 5.** Engine + demo (phase 1) and the Google Meet extension (phase 2) are built; phase 2 is waiting on the manual Meet checklist below. Sound effects (from phase 3) are in too.
 
 ## Try it
 
@@ -23,7 +23,30 @@ Click **Start camera**, then **step out of frame for ~4 s** so StageFX learns th
 
 One-hand signs only count beside the body and below your nose. In front of your chest they read as "palms together", and near your face they are ignored (that is what stops a hand on the chin from triggering anything).
 
-Keys on the demo page: `1` crows · `2` storm · `3` glitch (same key again brings you back) · `0` panic (plain camera, again = effects back on) · `B` re-learn background · `M` mirror the preview. The floating panel has the same buttons, an **★ armed** slot per effect, a hold-progress ring and status. The panel and HUD are DOM, never part of the video.
+Keys on the demo page (click the page first): `1` crows · `2` storm · `3` glitch (same key again brings you back) · `0` panic (plain camera; again, or any effect key = effects back on) · `B` re-learn room · `M` mirror the preview · `S` sound · `D` debug (hand skeletons, face box, fps HUD, why a gesture didn't count). The floating panel has the same buttons, an **★ armed** slot per effect, a hold-progress ring and status. The panel and HUD are DOM, never part of the video.
+
+## Use it in Google Meet
+
+```bash
+npm run build:ext      # -> dist/extension
+```
+
+1. Chrome → `chrome://extensions` → turn on **Developer mode** (top right) → **Load unpacked** → pick `dist/extension`.
+2. Open a meeting. In **Settings → Video → Camera**, pick **StageFX Camera**. Your self-view now runs through StageFX and the StageFX panel appears in the bottom right.
+3. Step out of frame for ~4 s once, so the room is learned. Then gesture, click the panel, or use **Alt+Shift+1/2/3** (effects), **Alt+Shift+0** (panic), **Alt+Shift+S** (sound), **Alt+Shift+B** (re-learn room).
+4. Switch back to your normal camera any time; StageFX stops and the camera light behaves normally.
+
+The toolbar icon (puzzle piece → StageFX) holds the settings: which effect palms-together plays, sound mode, gestures on/off, "use StageFX for every camera", and the master switch. After rebuilding, press the reload icon on the extension card and reload the Meet tab.
+
+How it works: a script in Meet's page adds a "StageFX Camera" entry to `enumerateDevices()` and answers `getUserMedia({ deviceId: "stagefx" })` with the processed track (the real camera underneath). Everything else is passed through untouched, and any failure falls back to the plain camera. Meet enforces Trusted Types; the extension creates one named policy that only accepts its own files, and the panel never uses HTML strings.
+
+## Sound effects
+
+Each effect has a synthesised sound (WebAudio, no audio files): crows = thump, whoosh, wing flaps and caws; storm = three cracks and rolling thunder; glitch = bit-crushed blips and an "upload" arpeggio. Panel button / `S` cycles:
+- **Sound on / only me**: you hear it on your speakers.
+- **Call hears it** (Meet only, the default there): the sound is mixed into the microphone track Meet sends, so everyone hears it. Muting in Meet mutes it too. Meet's noise cancellation may soften it; if so, set Settings → Audio → Noise cancellation to off.
+
+`npx vitest run --config vitest.e2e.config.ts test/e2e/sound.e2e.ts` renders every sound to `test/output/sfx_<effect>_<vanish|appear>.wav`.
 
 ## Effects
 
@@ -66,6 +89,9 @@ The fake webcam is the reference meme, cropped to the monitor's webcam view and 
 - **Gestures:** on the real footage, exactly one vanish and one appear, inside the two gesture windows, with no false triggers.
 - **Controls:** hotkeys work and are ignored while typing; panic works; a throwing effect falls back to the plain camera; stopping the output turns the camera off.
 - **Performance:** fps at 1280×720.
+- **Meet extension:** the built extension on a local page that sends Meet's exact CSP + Trusted Types headers: the device is listed, the processed track works, hotkeys, sound reaches the outgoing mic (and doesn't with "only me"), panic, re-requests don't leak, stop turns the camera off, zero policy violations.
+- **Sound:** every effect sound is audible, balanced, doesn't clip and ends.
+- **Background:** a camera that starts with black frames and a person who never leaves: no black or person-coloured patch while hidden.
 
 `RECORD_FIXTURES=1 npm run test:e2e` re-records the landmark and mask fixtures that the unit tests replay. Headless CI without a GPU: `STAGEFX_GL=swiftshader` (very slow, report-only).
 
@@ -76,9 +102,11 @@ The fake webcam is the reference meme, cropped to the monitor's webcam view and 
 | idle | 31.0 | 1.1 ms | 21 ms | 0.2 ms | 3.9 ms |
 | crows running | ≥ 28.6 | 1.0 ms | 27 ms | 0.3 ms | 3.4 ms |
 
-## Known limitations (phase 1)
+## Known limitations
 
 - Vision uses the legacy MediaPipe packages shipped with the prototype; only the *lite* hand model is bundled. Hands are the biggest cost per frame (~21–27 ms every other frame) and the main thing to optimise. Migrating to `@mediapipe/tasks-vision` (GPU delegate) is isolated to `vision.ts`.
+- Keys only reach the page that has focus (a browser rule). Gestures keep working when you click elsewhere. In Meet the Alt+Shift keys work while the Meet tab is focused.
+- Without stepping out once, StageFX has never seen the wall behind you; it fills that area smoothly from the surroundings, which looks like a soft blur rather than an empty room.
 - No face landmarks yet, so the crows effect has no red eye glow (it is `eye_glow`, phase 3). The face box for the gesture zone is estimated from the person mask.
 - If the camera's exposure changes after the room was learned, a faint person-shaped patch can show while you are hidden. The test clip has this baked in (its empty-room and person sections come from different moments of the meme). Exposure/white balance are locked after learning where the camera supports it; `B` re-learns.
 - One-hand signs in front of the chest read as "palms together" (by design, see above).
@@ -86,7 +114,6 @@ The fake webcam is the reference meme, cropped to the monitor's webcam view and 
 
 ## Next phases (spec section 13)
 
-2. Meet extension: a selectable "StageFX Camera" device, getUserMedia hook, panel in the page, popup settings, Alt+Shift hotkeys
-3. More effects (ash, cloak, portal, shrink, summon, aura, eye glow), sound, Zoom/Teams web
+3. More effects (ash, cloak, portal, shrink, summon, aura, eye glow), Zoom/Teams web
 4. Desktop app with an OS virtual camera for native Zoom/Teams
 5. Creator kit: plugin docs, `npm run new-effect`, your own sprites/PNGs

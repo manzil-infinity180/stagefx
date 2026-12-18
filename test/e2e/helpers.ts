@@ -10,6 +10,10 @@ export const OUT_DIR = ROOT + 'test/output/';
 /** e2e runs its own server so it never collides with `npm run dev` on 8123. */
 export const E2E_PORT = 8124;
 export const URL_BASE = `http://127.0.0.1:${E2E_PORT}/index.html`;
+/** Fake Meet page served with Meet's real CSP + Trusted Types headers. */
+export const MEET_PORT = 8126;
+export const MEET_URL = `http://127.0.0.1:${MEET_PORT}/abc-defg-hij`;
+export const EXTENSION = ROOT + 'test/.cache/extension/';
 export const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 export interface LaunchOpts {
@@ -17,9 +21,11 @@ export interface LaunchOpts {
   fakecam?: string | null;
   /** 'gpu' = hardware (Metal/ANGLE), 'swiftshader' = CPU software GL (CI). */
   gl?: 'gpu' | 'swiftshader';
+  /** Unpacked extension folder to load (Chrome 137+ ignores --load-extension; this uses CDP). */
+  extension?: string;
 }
 
-export async function launch({ fakecam = FAKECAM, gl = (process.env.STAGEFX_GL as LaunchOpts['gl']) ?? 'gpu' }: LaunchOpts = {}): Promise<Browser> {
+export async function launch({ fakecam = FAKECAM, gl = (process.env.STAGEFX_GL as LaunchOpts['gl']) ?? 'gpu', extension }: LaunchOpts = {}): Promise<Browser> {
   const args = [
     '--use-fake-ui-for-media-stream',
     '--use-fake-device-for-media-stream',
@@ -30,6 +36,7 @@ export async function launch({ fakecam = FAKECAM, gl = (process.env.STAGEFX_GL a
   if (fakecam) args.push(`--use-file-for-fake-video-capture=${fakecam}`);
   if (gl === 'swiftshader') args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader');
   else args.push('--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist');
+  if (extension) return puppeteer.launch({ executablePath: CHROME, headless: true, args, protocolTimeout: 120_000, pipe: true, enableExtensions: [extension] });
   return puppeteer.launch({ executablePath: CHROME, headless: true, args, protocolTimeout: 120_000 });
 }
 

@@ -49,6 +49,8 @@ export class Engine {
   /** Progress 0..1 of the running transition. */
   t = 0;
   message = '';
+  /** Called when a transition starts (the pipeline plays its sound here). */
+  onStart: ((e: TransitionEffect, mode: Mode) => void) | null = null;
   private t0 = 0;
   private leftover: TransitionEffect | null = null;
   private drawLeft = false;
@@ -100,6 +102,7 @@ export class Engine {
     this.leftover = null;
     this.state = mode === 'vanish' ? 'vanishing' : 'appearing';
     e.start(mode, s);
+    this.onStart?.(e, mode);
     this.message = `${e.name}: ${mode}`;
     return true;
   }

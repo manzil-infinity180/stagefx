@@ -1,6 +1,6 @@
 /* Floating control panel + hotkeys. Plain DOM in the page, never drawn into the video.
  * Same UI for the demo page and (phase 2) inside Meet. */
-import type { Pipeline, Status } from '@stagefx/engine';
+import type { Pipeline, SoundMode, Status } from '@stagefx/engine';
 
 export interface PanelOptions {
   /** Meeting pages: Alt+Shift+digit so typing in chat never triggers. Demo: plain digits. */
@@ -9,7 +9,15 @@ export interface PanelOptions {
   parent?: HTMLElement;
   /** Shows a "Mirror preview" button (the page owns the preview element). Returns the new state. */
   onMirror?: () => boolean;
+  /** Sound modes the Sound button cycles through (default off/me; meetings add "everyone"). */
+  soundModes?: SoundMode[];
+  /** Called when the user changes the sound mode (to persist it). */
+  onSound?: (m: SoundMode) => void;
+  /** Show per-hand gesture details and background coverage (demo: D key). */
+  debug?: boolean;
 }
+
+const SOUND_LABEL: Record<SoundMode, string> = { off: '🔇 Sound off', me: '🔊 Sound on', everyone: '🔊 Sound: call hears it' };
 
 const CSS = `
 #stagefx-panel{position:fixed;z-index:2147483647;right:16px;bottom:16px;width:256px;font:12px/1.4 system-ui,sans-serif;color:#e8ecf3;
@@ -40,23 +48,45 @@ const CSS = `
 #stagefx-panel .warn{color:#ffb35c}
 #stagefx-panel.min .fx,#stagefx-panel.min .hands{display:none}`;
 
-const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
+/* No innerHTML anywhere: meeting pages enforce Trusted Types, where HTML strings are blocked. */
+type Kid = Node | string | null | false | undefined;
+function h(tag: string, attrs: Record<string, string> = {}, ...kids: Kid[]): HTMLElement {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  for (const k of kids) if (k) e.append(k);
+  return e;
+}
+function svg(tag: string, attrs: Record<string, string>, ...kids: Element[]): SVGElement {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+}
+const warn = (t: string) => h('span', { class: 'warn' }, t);
 const GESTURE_LABEL: Record<string, string> = { hands_together: '🙏 hands together', v_sign: '✌️ V', rock: '🤘 rock', point_up: '☝️ point up', point: '👉 point', open_palm: '✋ open palm', fist: '✊ fist' };
 
-export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOptions = {}): { update(s: Status): void; destroy(): void } {
+export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOptions = {}): { update(s: Status): void; setDebug(on: boolean): void; destroy(): void } {
   document.getElementById('stagefx-panel')?.remove();
   const style = document.createElement('style');
   style.textContent = CSS;
   const el = document.createElement('div');
   el.id = 'stagefx-panel';
   const mod = opts.requireAltShift ? 'Alt+Shift+' : '';
-  el.innerHTML = `
-    <header><svg class="ring" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" stroke="rgba(255,255,255,.15)"/>
-      <circle class="arc" cx="10" cy="10" r="7" stroke="#ffd25a" stroke-dasharray="0 44" transform="rotate(-90 10 10)"/></svg>
-      <span class="sp">StageFX</span><button class="min" title="minimise">–</button></header>
-    <div class="fx"></div>
-    <div class="row"><button data-a="bg" title="${mod}B: forget the room, then step out of frame for 4 s">Re-learn room</button>${opts.onMirror ? '<button data-a="mirror" title="M: flip this preview only (the camera output is never mirrored)">Mirror</button>' : ''}<button data-a="panic" class="panic" title="${mod}0: plain camera, effects and gestures off">Panic</button></div>
-    <div class="st">waiting for camera…</div>`;
+  el.append(
+    h('header', {},
+      svg('svg', { class: 'ring', viewBox: '0 0 20 20' },
+        svg('circle', { cx: '10', cy: '10', r: '7', stroke: 'rgba(255,255,255,.15)' }),
+        svg('circle', { class: 'arc', cx: '10', cy: '10', r: '7', stroke: '#ffd25a', 'stroke-dasharray': '0 44', transform: 'rotate(-90 10 10)' })),
+      h('span', { class: 'sp' }, 'StageFX'),
+      h('button', { class: 'min', title: 'minimise' }, '–')),
+    h('div', { class: 'fx' }),
+    h('div', { class: 'row' },
+      h('button', { 'data-a': 'bg', title: `${mod}B: forget the room, then step out of frame for 4 s` }, 'Re-learn room'),
+      opts.onMirror && h('button', { 'data-a': 'mirror', title: 'M: flip this preview only (the camera output is never mirrored)' }, 'Mirror'),
+      h('button', { 'data-a': 'panic', class: 'panic', title: `${mod}0: plain camera, effects and gestures off` }, 'Panic')),
+    h('div', { class: 'row' }, h('button', { 'data-a': 'sound', title: `${mod}S: sound effects` })),
+    h('div', { class: 'st' }, 'waiting for camera…'),
+  );
   const root = opts.parent ?? document.documentElement;
   root.appendChild(style);
   root.appendChild(el);
@@ -98,6 +128,19 @@ export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOption
   const mirrorBtn = el.querySelector<HTMLButtonElement>('[data-a=mirror]');
   const syncMirror = (on: boolean) => mirrorBtn?.classList.toggle('on', on);
   if (mirrorBtn && opts.onMirror) mirrorBtn.onclick = () => syncMirror(opts.onMirror!());
+  const soundBtn = el.querySelector<HTMLButtonElement>('[data-a=sound]')!;
+  const modes = opts.soundModes ?? ['off', 'me'];
+  const cycleSound = () => {
+    const p = getPipeline();
+    if (!p) return;
+    const m = modes[(modes.indexOf(p.sfx.mode) + 1) % modes.length];
+    p.sfx.setMode(m);
+    void p.sfx.resume();
+    opts.onSound?.(m);
+    soundBtn.textContent = SOUND_LABEL[m];
+  };
+  soundBtn.onclick = cycleSound;
+  let debug = !!opts.debug;
   el.querySelector<HTMLButtonElement>('header .min')!.onclick = () => el.classList.toggle('min');
 
   // drag by the header
@@ -130,6 +173,7 @@ export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOption
       else return;
     } else if (e.code === 'KeyB') p.relearnBackground(4);
     else if (e.code === 'KeyM' && opts.onMirror) syncMirror(opts.onMirror());
+    else if (e.code === 'KeyS') cycleSound();
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -138,6 +182,7 @@ export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOption
 
   const update = (s: Status) => {
     const p = getPipeline();
+    if (p) soundBtn.textContent = SOUND_LABEL[p.sfx.mode];
     if (p?.engine) {
       build(p);
       for (const [n, b] of Object.entries(btns)) {
@@ -149,28 +194,33 @@ export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOption
     arc.setAttribute('stroke-dasharray', `${(s.holdProgress * 44).toFixed(1)} 44`);
     panicBtn.classList.toggle('on', s.passthrough);
     panicBtn.textContent = s.passthrough ? 'Panic ON · resume' : 'Panic';
-    const lines = [
-      `<b>${s.passthrough ? 'PANIC: plain camera' : s.state}</b>${s.effect && s.state !== 'visible' ? ` · ${s.effect}` : ''} · ${s.fps.toFixed(0)} fps`,
+    const label = (g: string) => GESTURE_LABEL[g] ?? g;
+    const lines: Kid[][] = [
+      [h('b', {}, s.passthrough ? 'PANIC: plain camera' : s.state), `${s.effect && s.state !== 'visible' ? ` · ${s.effect}` : ''} · ${s.fps.toFixed(0)} fps`],
     ];
-    if (s.passthrough) lines.push('<span class="warn">Effects and gestures are off. Press Panic again or pick an effect.</span>');
+    if (s.passthrough) lines.push([warn('Effects and gestures are off. Press Panic again or pick an effect.')]);
     else {
-      lines.push(`gesture: ${s.gesture ? GESTURE_LABEL[s.gesture] ?? s.gesture : '—'}`);
-      if (s.hands.length) lines.push('<div class="hands">' + s.hands.map((h, i) =>
-        `hand ${i + 1}: ${h.gesture ? `<span class="ok">${GESTURE_LABEL[h.gesture] ?? h.gesture} ✓</span>` : `${h.sign ? GESTURE_LABEL[h.sign] ?? h.sign : 'no sign'}: ${esc(h.reason)}`}`).join('<br>') + '</div>');
+      lines.push([`gesture: ${s.gesture ? label(s.gesture) : '—'}`]);
+      if (debug) for (const [i, hd] of s.hands.entries())
+        lines.push([h('span', { class: 'hands' }, `hand ${i + 1}: `, hd.gesture ? h('span', { class: 'ok' }, `${label(hd.gesture)} ✓`) : `${hd.sign ? label(hd.sign) : 'no sign'}: ${hd.reason}`)]);
     }
     const seen = Math.round(s.background.behind * 100);
-    if (s.learning) lines.push(`<span class="warn">Learning the room: step out of frame</span><div class="bar"><i style="width:${seen}%"></i></div>`);
-    else if (s.state === 'visible' && seen < 60 && !s.passthrough) lines.push(`<span class="warn">Wall behind you: ${seen}% seen. For a clean vanish, press Re-learn room and step out for 4 s.</span>`);
-    if (s.state === 'visible' && !s.learning && !s.passthrough) lines.push(`🙏 palms together = ${s.armed}`);
-    if (s.state === 'hidden') lines.push('🙏 palms together again (or the same key) to come back');
-    if (!opts.requireAltShift && !document.hasFocus()) lines.push('<span class="warn">Keys paused: click this page (gestures still work)</span>');
-    if (s.backgroundThrottled) lines.push('<span class="warn">Fallback mode: video slows down if this tab is in the background</span>');
-    if (s.error) lines.push(`<span class="warn">error: ${s.error.replace(/</g, '&lt;')}</span>`);
-    st.innerHTML = lines.join('<br>');
+    if (s.learning) {
+      const bar = h('div', { class: 'bar' }, h('i'));
+      (bar.firstChild as HTMLElement).style.width = `${seen}%`;
+      lines.push([warn('Learning the room: step out of frame'), bar]);
+    } else if (debug && s.state === 'visible' && seen < 60 && !s.passthrough) lines.push([warn(`Wall behind you: ${seen}% seen. For a clean vanish, press Re-learn room and step out for 4 s.`)]);
+    if (s.state === 'visible' && !s.learning && !s.passthrough) lines.push([`🙏 palms together = ${s.armed}`]);
+    if (s.state === 'hidden') lines.push(['🙏 palms together again (or the same key) to come back']);
+    if (!opts.requireAltShift && !document.hasFocus()) lines.push([warn('Keys paused: click this page (gestures still work)')]);
+    if (s.backgroundThrottled) lines.push([warn('Fallback mode: video slows down if this tab is in the background')]);
+    if (s.error) lines.push([warn(`error: ${s.error}`)]);
+    st.replaceChildren(...lines.map((l) => h('div', {}, ...l)));
   };
 
   return {
     update,
+    setDebug(on: boolean) { debug = on; },
     destroy() { window.removeEventListener('keydown', onKey, true); el.remove(); style.remove(); },
   };
 }

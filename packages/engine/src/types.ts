@@ -1,3 +1,4 @@
+import type { SoundKit } from './sfx.ts';
 import type { Noise } from './noise.ts';
 
 export type Pt = [number, number];
@@ -63,6 +64,8 @@ export interface TransitionEffect {
   /** Leftover particles after the transition ended. Return false when nothing is left. */
   tailUpdate?(s: FrameState): boolean;
   tailDraw?(ctx: CanvasRenderingContext2D, s: FrameState): void;
+  /** Optional sound, scheduled once when the transition starts (seconds = its duration). */
+  sound?(kit: SoundKit, mode: Mode, seconds: number): void;
 }
 
 /** Draws on the live shot, toggled on/off (phase 3: summon, aura, eye glow...). */

@@ -19,13 +19,43 @@ declare global {
   interface Window { SelfieSegmentation?: LegacyCtor; Hands?: LegacyCtor }
 }
 
+/* Pages like Google Meet enforce Trusted Types (require-trusted-types-for 'script'): a plain string
+ * can't be a script URL. We create a named policy that only accepts our own files (under `base`), and
+ * while the models initialise we let MediaPipe's own loader (script.setAttribute('src', string)) go
+ * through it for those URLs. Every other URL is left alone, so the page's protection is unchanged. */
+interface TTPolicy { createScriptURL(s: string): unknown }
+let policy: TTPolicy | null | undefined;
+let allowedBase = '';
+function scriptURL(src: string): string {
+  if (policy === undefined) {
+    const tt = (window as unknown as { trustedTypes?: { createPolicy(n: string, r: { createScriptURL(s: string): string }): TTPolicy } }).trustedTypes;
+    try {
+      policy = tt ? tt.createPolicy('stagefx', { createScriptURL: (s) => { if (allowedBase && s.startsWith(allowedBase)) return s; throw new TypeError('StageFX: refusing script URL ' + s); } }) : null;
+    } catch { policy = null; }   // the page's CSP forbids new policies: plain strings (works where TT isn't enforced)
+  }
+  const abs = new URL(src, location.href).href;
+  return (policy ? policy.createScriptURL(abs) : abs) as string;
+}
+
+/** Run fn while script elements may get our own URLs as plain strings (MediaPipe's internal loader). */
+async function withScriptLoading<T>(base: string, fn: () => Promise<T>): Promise<T> {
+  allowedBase = new URL(base, location.href).href;
+  const proto = Element.prototype, orig = proto.setAttribute;
+  proto.setAttribute = function (this: Element, name: string, value: string) {
+    if (this instanceof HTMLScriptElement && name.toLowerCase() === 'src' && typeof value === 'string' && new URL(value, location.href).href.startsWith(allowedBase))
+      return orig.call(this, name, scriptURL(value));
+    return orig.call(this, name, value);
+  };
+  try { return await fn(); } finally { if (proto.setAttribute !== orig) proto.setAttribute = orig; }
+}
+
 const loaded = new Map<string, Promise<void>>();
 function loadScript(src: string): Promise<void> {
   let p = loaded.get(src);
   if (!p) {
     p = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = src;
+      s.src = scriptURL(src);
       s.onload = () => res();
       s.onerror = () => rej(new Error('failed to load ' + src));
       (document.head || document.documentElement).appendChild(s);
@@ -98,6 +128,10 @@ export class Vision {
 
   /** Load runtimes and models. Sequential on purpose: the legacy runtimes share a global WASM loader (pitfall 1). */
   async init(): Promise<void> {
+    await withScriptLoading(this.base, () => this.initModels());
+  }
+
+  private async initModels(): Promise<void> {
     const v = this.base + 'vendor/';
     if (!window.SelfieSegmentation) await loadScript(v + 'selfie_segmentation/selfie_segmentation.js');
     if (!window.Hands) await loadScript(v + 'hands/hands.js');

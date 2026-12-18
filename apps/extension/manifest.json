@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "StageFX Camera",
+  "version": "0.2.0",
+  "description": "Adds a \"StageFX Camera\" to Google Meet: vanish into crows, lightning or a glitch with a gesture, button or hotkey.",
+  "action": { "default_popup": "popup.html", "default_title": "StageFX" },
+  "permissions": ["storage"],
+  "content_scripts": [
+    { "matches": ["https://meet.google.com/*"], "js": ["bridge.js"], "run_at": "document_start" },
+    { "matches": ["https://meet.google.com/*"], "js": ["hook.js"], "run_at": "document_start", "world": "MAIN" }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["vendor/*"], "matches": ["https://meet.google.com/*"] }
+  ]
+}
