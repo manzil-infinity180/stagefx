@@ -15,3 +15,9 @@ chrome.storage.sync.get({ ...DEFAULTS }, (raw) => {
     el.onchange = () => chrome.storage.sync.set({ [k]: el.value });
   }
 });
+
+// chrome:// pages can't be linked, but an extension may open them
+document.getElementById('shortcuts')!.onclick = () => { void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }); };
+
+// on a Mac the Alt key is Option (⌥)
+if (/Mac/.test(navigator.platform || navigator.userAgent)) document.querySelectorAll('kbd.alt').forEach((k) => { k.textContent = '⌥ Option'; });

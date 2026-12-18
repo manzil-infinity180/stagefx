@@ -71,7 +71,8 @@ export function mountPanel(getPipeline: () => Pipeline | null, opts: PanelOption
   style.textContent = CSS;
   const el = document.createElement('div');
   el.id = 'stagefx-panel';
-  const mod = opts.requireAltShift ? 'Alt+Shift+' : '';
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const mod = opts.requireAltShift ? (isMac ? '⌥⇧' : 'Alt+Shift+') : '';
   el.append(
     h('header', {},
       svg('svg', { class: 'ring', viewBox: '0 0 20 20' },

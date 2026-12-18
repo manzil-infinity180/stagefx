@@ -9,7 +9,7 @@
  * Every failure falls back to the real device: StageFX must never be the reason a call has no camera. */
 import { Pipeline, Sfx } from '@stagefx/engine';
 import { mountPanel } from '@stagefx/panel';
-import { DEFAULTS, MSG_SAVE, MSG_SETTINGS, clean, type Settings } from './settings.ts';
+import { COMMANDS, DEFAULTS, MSG_COMMAND, MSG_SAVE, MSG_SETTINGS, clean, type Settings } from './settings.ts';
 
 export const DEVICE_ID = 'stagefx';
 export const LABEL = 'StageFX Camera';
@@ -37,6 +37,14 @@ declare global {
     window.__stagefxHook!.settings = settings;
     sfx.setMode(settings.sound);
     if (pipeline) { pipeline.setArmed(settings.armed); pipeline.opts.gestures = settings.gestures; }
+  });
+  // keyboard commands (chrome://extensions/shortcuts), relayed by the background + bridge
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || e.data?.type !== MSG_COMMAND || !COMMANDS.includes(e.data.cmd) || !pipeline) return;
+    const cmd: string = e.data.cmd;
+    if (cmd === 'vanish') pipeline.toggle();
+    else if (cmd === 'panic') pipeline.panic();
+    else pipeline.do('toggle_visibility', cmd.slice(3));
   });
   const save = (patch: Partial<Settings>) => window.postMessage({ type: MSG_SAVE, patch }, location.origin);
 
@@ -89,31 +97,57 @@ declare global {
     if (id && v && typeof v === 'object' && v.deviceId) localStorage.setItem(REAL_KEY, id);
   }
 
-  async function startPipeline(real: MediaStreamTrack): Promise<MediaStreamTrack> {
-    if (pipeline) { pipeline.stop(); pipeline = null; }
+  /* Meet asks for the camera again when you go from the pre-join preview into the call (and on some
+   * layout changes). Instead of restarting (reloading models, re-learning the room: a visible glitch),
+   * every request gets a clone of the running output. The pipeline and the real camera stop only when
+   * the last clone is stopped and nobody asks again within GRACE ms. */
+  const GRACE = 2500;
+  const handed = new Set<MediaStreamTrack>();
+  let real: MediaStreamTrack | null = null;
+  let stopTimer = 0;
+
+  function shutdown(): void {
+    clearTimeout(stopTimer);
+    if (pipeline) pipeline.stop();   // also stops the real camera (camera light off)
+    pipeline = null; real = null;
+    window.__stagefx = undefined;
+    panel?.destroy(); panel = null;
+  }
+  function release(t: MediaStreamTrack): void {
+    if (!handed.delete(t) || handed.size) return;
+    clearTimeout(stopTimer);
+    stopTimer = window.setTimeout(() => { if (!handed.size) shutdown(); }, GRACE);
+  }
+  function handOut(p: Pipeline, cam: MediaStreamTrack): MediaStreamTrack {
+    clearTimeout(stopTimer);
+    const t = p.output.clone();
+    disguise(t, cam, p);
+    handed.add(t);
+    const nativeStop = t.stop.bind(t);
+    t.stop = () => { nativeStop(); release(t); };
+    return t;
+  }
+  const running = () => !!pipeline && pipeline.running && real?.readyState === 'live';
+
+  async function startPipeline(cam: MediaStreamTrack): Promise<MediaStreamTrack> {
+    shutdown();
     const base = root.dataset.stagefxBase;
     if (!base) throw new Error('extension base URL missing');
     const p = new Pipeline({ base, sfx, armed: settings.armed, gestures: settings.gestures });
-    let out: MediaStreamTrack;
     try {
-      out = await p.start(real);
+      await p.start(cam);
       pipeline = p;
+      real = cam;
       window.__stagefx = p;
-      disguise(out, real, p);
       if (!panel) panel = mountPanel(() => pipeline, { requireAltShift: true, soundModes: ['off', 'me', 'everyone'], onSound: (m) => save({ sound: m }) });
       p.onStatus((s) => panel?.update(s));
     } catch (e) {
       p.stop();   // never leave a half-started pipeline (and its camera) running
-      if (pipeline === p) { pipeline = null; window.__stagefx = undefined; }
+      if (pipeline === p) { pipeline = null; real = null; window.__stagefx = undefined; }
       panel?.destroy(); panel = null;
       throw e;
     }
-    const stop = out.stop.bind(out);
-    out.stop = () => {
-      stop();   // stops the pipeline and the real camera (camera light off)
-      if (pipeline === p) { pipeline = null; window.__stagefx = undefined; panel?.destroy(); panel = null; }
-    };
-    return out;
+    return handOut(p, cam);
   }
 
   /** Make the processed track answer like the camera device it stands in for. */
@@ -136,14 +170,21 @@ declare global {
       rememberReal(s, c.video);
       return s;
     }
-    const real = await origGUM(vid ? { ...c, video: realVideo(c.video) } : c);
-    let video = real.getVideoTracks(), audio = real.getAudioTracks();
+    if (vid && running()) {
+      // already running: hand out another clone, only open the microphone if it was asked for
+      const video = [handOut(pipeline!, real!)];
+      let audio = c.audio ? (await origGUM({ audio: c.audio })).getAudioTracks() : [];
+      if (mix) audio = audio.map((t) => { try { return sfx.mixIntoMic(t); } catch (e) { console.error('[StageFX] sound mixing failed:', e); return t; } });
+      return new MediaStream([...video, ...audio]);
+    }
+    const got = await origGUM(vid ? { ...c, video: realVideo(c.video) } : c);
+    let video = got.getVideoTracks(), audio = got.getAudioTracks();
     if (vid && video[0]) {
       try { video = [await startPipeline(video[0])]; } catch (e) {
         console.error('[StageFX] camera effects failed, using the plain camera:', e);
         if (video[0].readyState === 'ended') video = (await origGUM({ video: realVideo(c.video) })).getVideoTracks();
       }
-    } else rememberReal(real, c.video);
+    } else rememberReal(got, c.video);
     if (mix) audio = audio.map((t) => { try { return sfx.mixIntoMic(t); } catch (e) { console.error('[StageFX] sound mixing failed:', e); return t; } });
     return new MediaStream([...video, ...audio]);
   };

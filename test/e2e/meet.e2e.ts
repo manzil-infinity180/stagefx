@@ -135,17 +135,37 @@ describe('Google Meet extension (fake Meet page with Meet\'s security headers)',
     await page.evaluate(() => window.__stagefx!.panic(false));
   });
 
-  it('asking for StageFX again replaces the old pipeline (no leaks), stop() turns the camera off', async () => {
+  it('keyboard command (chrome://extensions/shortcuts) reaches the Meet tab', async () => {
+    const sw = await (await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().endsWith('background.js'), { timeout: 10_000 })).worker();
+    const before = await page.evaluate(() => window.__stagefx!.status.state);
+    expect(before).toBe('visible');
+    expect(await sw!.evaluate(() => (globalThis as unknown as { stagefxRun: (c: string) => Promise<number> }).stagefxRun('fx-teleport'))).toBeGreaterThan(0);
+    await page.waitForFunction(() => window.__stagefx!.status.state === 'hidden', { timeout: 10_000 });
+    expect(await page.evaluate(() => window.__stagefx!.status.effect)).toBe('teleport');
+    await sw!.evaluate(() => (globalThis as unknown as { stagefxRun: (c: string) => Promise<number> }).stagefxRun('vanish'));
+    await page.waitForFunction(() => window.__stagefx!.status.state === 'visible', { timeout: 10_000 });
+    expect(await sw!.evaluate(() => (globalThis as unknown as { stagefxRun: (c: string) => Promise<number> }).stagefxRun('rm -rf'))).toBe(0);
+  }, 60_000);
+
+  it('asking again (pre-join -> join) reuses the running pipeline; the camera stops after the last track', async () => {
     const r = await page.evaluate(async () => {
-      const old = window.__stagefx!, oldInput = (old as unknown as { input: MediaStreamTrack }).input;
+      const first = window.__stagefx!, input = (first as unknown as { input: MediaStreamTrack }).input;
       const s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: 'stagefx' } } });
-      const cur = window.__stagefx!, curInput = (cur as unknown as { input: MediaStreamTrack }).input;
-      const replaced = { oldStopped: old.status.state === 'stopped', oldCamera: oldInput.readyState, newer: cur !== old };
-      s.getVideoTracks()[0].stop();
-      await new Promise((r) => setTimeout(r, 300));
-      return { ...replaced, after: cur.status.state, camera: curInput.readyState, hook: !!window.__stagefx, panel: !!document.getElementById('stagefx-panel') };
+      const t = s.getVideoTracks()[0];
+      const reused = { same: window.__stagefx === first, running: first.status.state !== 'stopped', label: t.label, live: t.readyState };
+      // Meet stops the preview's track; the call's track keeps going
+      document.querySelectorAll('video').forEach((v) => (v.srcObject as MediaStream | null)?.getVideoTracks().forEach((x) => x.stop()));
+      await new Promise((r) => setTimeout(r, 3000));
+      const afterPreview = { state: first.status.state, live: t.readyState, camera: input.readyState };
+      t.stop();
+      await new Promise((r) => setTimeout(r, 3200));
+      return { reused, afterPreview, after: first.status.state, camera: input.readyState, hook: !!window.__stagefx, panel: !!document.getElementById('stagefx-panel') };
     });
-    expect(r).toEqual({ oldStopped: true, oldCamera: 'ended', newer: true, after: 'stopped', camera: 'ended', hook: false, panel: false });
+    expect(r).toEqual({
+      reused: { same: true, running: true, label: 'StageFX Camera', live: 'live' },
+      afterPreview: { state: 'visible', live: 'live', camera: 'live' },
+      after: 'stopped', camera: 'ended', hook: false, panel: false,
+    });
   }, 60_000);
 
   it('no errors and no security-policy violations', async () => {

@@ -32,7 +32,7 @@ export class Ash implements TransitionEffect {
 
   /** Whoosh of flame, crackling pops, a sizzle as the ash lifts. */
   sound(k: SoundKit, mode: Mode, T: number): void {
-    k.scale = 1.6;
+    k.scale = 2.3;
     const a = T * (mode === 'vanish' ? 0.12 : 0.15), b = T * (mode === 'vanish' ? 0.75 : 0.85);
     k.noise({ at: 0, dur: 0.6, gain: 0.3, type: 'lowpass', freq: 250, freqEnd: 900, attack: 0.15 });                 // ignition
     k.noise({ at: a, dur: b - a + 0.6, gain: 0.28, freq: 500, freqEnd: 1400, q: 0.6, attack: 0.25 });               // flame roar

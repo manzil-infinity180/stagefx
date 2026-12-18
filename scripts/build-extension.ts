@@ -2,6 +2,7 @@
  *   hook.js   page world (Meet's JS): engine + panel + getUserMedia hook, one classic script
  *   bridge.js isolated world: extension URL + settings
  *   popup.js  toolbar popup
+ *   background.js  service worker: keyboard commands -> Meet tabs
  * MV3 content scripts can't be ES modules, so every entry is bundled as an IIFE. --test also matches
  * http://127.0.0.1/* so the e2e fake-Meet page (same CSP + Trusted Types headers as Meet) gets it. */
 import { build } from 'vite';
@@ -16,7 +17,7 @@ const SRC = ROOT + 'apps/extension/';
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
-for (const name of ['hook', 'bridge', 'popup']) {
+for (const name of ['hook', 'bridge', 'popup', 'background']) {
   await build({
     configFile: false,
     publicDir: false,   // public/ is the website's (it has _headers, which Chrome rejects in extensions)
@@ -34,6 +35,7 @@ if (test) {
   const add = (m: string[]) => [...m, 'http://127.0.0.1/*'];
   for (const cs of manifest.content_scripts) cs.matches = add(cs.matches);
   for (const w of manifest.web_accessible_resources) w.matches = add(w.matches);
+  manifest.host_permissions = add(manifest.host_permissions);
 }
 writeFileSync(OUT + 'manifest.json', JSON.stringify(manifest, null, 2));
 cpSync(SRC + 'popup.html', OUT + 'popup.html');

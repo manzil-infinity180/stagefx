@@ -54,8 +54,7 @@ export class Sfx {
     this.local = ctx.createGain();
     this.send = ctx.createGain();
     // gentle limiter so stacked sounds never clip the call
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
+    const comp = limiter(ctx);
     this.master.connect(comp);
     comp.connect(this.local).connect(ctx.destination);
     comp.connect(this.send);
@@ -118,9 +117,18 @@ export class Sfx {
 }
 
 /** Render an effect sound offline (tests, previews): stereo 48 kHz, `seconds + tail` long. */
+/** The output compressor every sound goes through (live and in tests), so loud moments never clip. */
+function limiter(ctx: BaseAudioContext): DynamicsCompressorNode {
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
+  return comp;
+}
+
 export async function renderSound(fn: (kit: SoundKit, mode: Mode, seconds: number) => void, mode: Mode, seconds: number, tail = 2.5): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(2, Math.ceil((seconds + tail) * 48000), 48000);
-  fn(makeKit(ctx, ctx.destination), mode, seconds);
+  const comp = limiter(ctx);
+  comp.connect(ctx.destination);
+  fn(makeKit(ctx, comp), mode, seconds);
   return ctx.startRendering();
 }
 

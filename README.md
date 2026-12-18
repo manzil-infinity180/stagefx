@@ -59,7 +59,9 @@ npm run build:ext      # -> dist/extension
 
 1. Chrome → `chrome://extensions` → turn on **Developer mode** (top right) → **Load unpacked** → pick `dist/extension`.
 2. Open a meeting. In **Settings → Video → Camera**, pick **StageFX Camera**. Your self-view now runs through StageFX and the StageFX panel appears in the bottom right.
-3. Step out of frame for ~4 s once, so the room is learned. Then gesture, click the panel, or use **Alt+Shift+1–5** (effects), **Alt+Shift+0** (panic), **Alt+Shift+S** (sound), **Alt+Shift+B** (re-learn room).
+3. Step out of frame for ~4 s once, so the room is learned. Then gesture, click the panel, or use **Alt+Shift+1–5** (effects), **Alt+Shift+0** (panic), **Alt+Shift+S** (sound), **Alt+Shift+B** (re-learn room). On a Mac, Alt is the **⌥ Option** key.
+4. Shortcuts that work from any tab or app: **Alt+Shift+V** vanish / come back with the armed effect, **Alt+Shift+P** panic. Change them, add one per effect, or set them to *Global* (works even when Chrome isn't focused) at `chrome://extensions/shortcuts` (there's a button for it in the extension's popup).
+5. Going from the pre-join preview into the call keeps the effect running: no reload, the room stays learned.
 4. Switch back to your normal camera any time; StageFX stops and the camera light behaves normally.
 
 The toolbar icon (puzzle piece → StageFX) holds the settings: which effect palms-together plays, sound mode, gestures on/off, "use StageFX for every camera", and the master switch. After rebuilding, press the reload icon on the extension card and reload the Meet tab.
@@ -135,7 +137,7 @@ Our fake webcam was the reference meme, cropped to the monitor's webcam view and
 ## Known limitations
 
 - Vision uses the legacy MediaPipe packages shipped with the prototype; only the *lite* hand model is bundled. Hands are the biggest cost per frame (~21–27 ms every other frame) and the main thing to optimise. Migrating to `@mediapipe/tasks-vision` (GPU delegate) is isolated to `vision.ts`.
-- Keys only reach the page that has focus (a browser rule). Gestures keep working when you click elsewhere. In Meet the Alt+Shift keys work while the Meet tab is focused.
+- Keys only reach the page that has focus (a browser rule). Gestures keep working when you click elsewhere. In Meet the Alt+Shift keys work while the Meet tab is focused; the shortcuts from `chrome://extensions/shortcuts` work from any tab (or any app, if set to Global).
 - Without stepping out once, StageFX has never seen the wall behind you; it fills that area smoothly from the surroundings, which looks like a soft blur rather than an empty room.
 - No face landmarks yet, so the crows effect has no red eye glow (it is `eye_glow`, phase 3). The face box for the gesture zone is estimated from the person mask.
 - If the camera's exposure changes after the room was learned, a faint person-shaped patch can show while you are hidden. The test clip has this baked in (its empty-room and person sections come from different moments of the meme). Exposure/white balance are locked after learning where the camera supports it; `B` re-learns.

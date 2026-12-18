@@ -1,15 +1,79 @@
 {
   "manifest_version": 3,
   "name": "StageFX Camera",
-  "version": "0.2.0",
-  "description": "Adds a \"StageFX Camera\" to Google Meet: vanish into crows, lightning or a glitch with a gesture, button or hotkey.",
-  "action": { "default_popup": "popup.html", "default_title": "StageFX" },
-  "permissions": ["storage"],
+  "version": "0.3.0",
+  "description": "Adds a \"StageFX Camera\" to Google Meet: vanish into crows, lightning, glitch, ash or a teleport beam with a gesture, button or hotkey.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "StageFX"
+  },
+  "permissions": [
+    "storage"
+  ],
   "content_scripts": [
-    { "matches": ["https://meet.google.com/*"], "js": ["bridge.js"], "run_at": "document_start" },
-    { "matches": ["https://meet.google.com/*"], "js": ["hook.js"], "run_at": "document_start", "world": "MAIN" }
+    {
+      "matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
   ],
   "web_accessible_resources": [
-    { "resources": ["vendor/*"], "matches": ["https://meet.google.com/*"] }
-  ]
+    {
+      "resources": [
+        "vendor/*"
+      ],
+      "matches": [
+        "https://meet.google.com/*"
+      ]
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "host_permissions": [
+    "https://meet.google.com/*"
+  ],
+  "commands": {
+    "vanish": {
+      "suggested_key": {
+        "default": "Alt+Shift+V"
+      },
+      "description": "Vanish / come back (the armed effect)"
+    },
+    "panic": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Panic: plain camera (again = effects back)"
+    },
+    "fx-crows": {
+      "description": "Crows: vanish / come back"
+    },
+    "fx-storm": {
+      "description": "Storm: vanish / come back"
+    },
+    "fx-glitch": {
+      "description": "Glitch: vanish / come back"
+    },
+    "fx-ash": {
+      "description": "Ash: vanish / come back"
+    },
+    "fx-teleport": {
+      "description": "Teleport: vanish / come back"
+    }
+  }
 }

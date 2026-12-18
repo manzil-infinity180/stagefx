@@ -10,6 +10,7 @@
   label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0}
   select{background:#232736;color:#e8ecf3;border:1px solid #333a4d;border-radius:6px;padding:3px 6px}
   .help{color:#9aa3b5;font-size:12px;border-top:1px solid #262b39;padding-top:8px}
+  #shortcuts{display:block;margin:8px 0 4px;width:100%;padding:6px;border-radius:6px;border:1px solid #333a4d;background:#232736;color:#e8ecf3;cursor:pointer}
   kbd{background:#252a36;border-radius:4px;padding:0 4px;color:#cfd6e4;font-size:11px}
 </style>
 </head>
@@ -23,7 +24,9 @@
   <label>Use StageFX for every camera <input type="checkbox" id="alwaysOn"></label>
   <div class="help">
     In Meet: <b>Settings → Video → Camera → StageFX Camera</b>.<br>
-    Hotkeys in the meeting: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> effects, <kbd>0</kbd> panic, <kbd>S</kbd> sound, <kbd>B</kbd> re-learn room.<br>
+    Hotkeys in the meeting: <kbd class="alt">Alt</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> effects, <kbd>0</kbd> panic, <kbd>S</kbd> sound, <kbd>B</kbd> re-learn room.<br>
+    From anywhere: <kbd class="alt">Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> vanish / come back, <kbd class="alt">Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> panic.
+    <button id="shortcuts">Change shortcuts / make them work outside Chrome</button><br>
     Changes apply right away. Turning <i>Enabled</i> off takes effect after reloading the Meet tab.
   </div>
 </section>

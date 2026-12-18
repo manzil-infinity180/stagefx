@@ -1,6 +1,6 @@
 /* Isolated world (has chrome.* APIs, no page access): tells the page-world hook where our model files
  * live and what the settings are, and saves changes the panel makes (sound button). */
-import { DEFAULTS, MSG_SAVE, MSG_SETTINGS, clean } from './settings.ts';
+import { COMMANDS, DEFAULTS, MSG_COMMAND, MSG_SAVE, MSG_SETTINGS, clean } from './settings.ts';
 
 const root = document.documentElement;
 root.dataset.stagefxBase = chrome.runtime.getURL('');
@@ -23,4 +23,9 @@ window.addEventListener('message', (e) => {
     const s = clean({ ...raw, ...(typeof patch === 'object' ? { sound: patch.sound ?? raw.sound, armed: patch.armed ?? raw.armed } : {}) });
     chrome.storage.sync.set({ sound: s.sound, armed: s.armed });
   });
+});
+
+// keyboard commands from the background script -> the page-world hook
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === MSG_COMMAND && COMMANDS.includes(msg.cmd)) window.postMessage({ type: MSG_COMMAND, cmd: msg.cmd }, location.origin);
 });

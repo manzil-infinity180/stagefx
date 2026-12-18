@@ -32,3 +32,7 @@ export function clean(x: unknown): Settings {
 /** Message types between the isolated bridge and the page-world hook (window.postMessage). */
 export const MSG_SETTINGS = 'stagefx:settings';
 export const MSG_SAVE = 'stagefx:save';
+export const MSG_COMMAND = 'stagefx:command';
+
+/** Keyboard commands (chrome://extensions/shortcuts). vanish = the armed effect; fx-<name> = that effect. */
+export const COMMANDS = ['vanish', 'panic', ...EFFECTS.map((e) => `fx-${e}`)];
