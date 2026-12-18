@@ -1,8 +1,10 @@
 # StageFX
 
-Real-time, gesture-triggered camera effects for video calls. Put your palms together at your chest and dissolve into a flock of crows; do it again and they fly back and re-form you. Everything runs locally in the browser: no frame, mask or landmark ever leaves the machine.
+Real-time, gesture-triggered camera effects for video calls. Put your palms together under your chin and vanish into crows, lightning, a glitch, ash or a teleport beam; do it again and they fly back and re-form you. Everything runs locally in the browser: no frame, mask or landmark ever leaves the machine.
 
 Inspired by a viral "vanish into crows" clip. Strict TypeScript, WebGL2 and MediaPipe, no server.
+
+**▶ Try it live: https://stagefx.pages.dev** (Chrome on a laptop; allow the camera, step out of frame for ~4 s, then palms together under your chin). To use it in Google Meet, see [Use it in Google Meet](#use-it-in-google-meet).
 
 **Status:** five effects (crows, storm, glitch, ash, teleport) with sound, a demo page and a Google Meet extension. More effects and a desktop app (for native Zoom/Teams) are planned.
 
