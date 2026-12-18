@@ -5,6 +5,7 @@ in vec2 vUv;
 out vec4 o;
 uniform sampler2D uFrame, uMask, uPlate, uNoise;
 uniform vec2 uRes;
+uniform float uPlateTop;   // index of the coarsest plate mip
 uniform float uTime;
 uniform int uVisMode;
 uniform float uD, uEdge, uAlpha;
@@ -17,13 +18,21 @@ float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
 }
-// Unknown (never seen) plate pixels are filled from coarser mips: the average colour of the known surroundings.
+// Unknown (never seen) plate pixels: push-pull fill. The plate is premultiplied by "known", so each
+// mip level holds the average of the known pixels around; compositing fine-over-coarse from the 1x1
+// level down gives a smooth fill from the nearest known surroundings, with no hard level switches.
 vec3 plateAt(vec2 uv) {
   vec4 p = textureLod(uPlate, uv, 0.);
   if (p.a > .995) return p.rgb;
-  vec4 f = textureLod(uPlate, uv, 5.);
-  if (f.a < .05) f = textureLod(uPlate, uv, 8.);
-  return p.rgb + f.rgb / max(f.a, 1e-3) * (1. - p.a);
+  vec4 top = textureLod(uPlate, uv, uPlateTop);
+  vec3 c = top.a > 1e-4 ? top.rgb / top.a : vec3(.5);
+  for (int i = 15; i >= 0; i--) {
+    float l = float(i);
+    if (l >= uPlateTop) continue;
+    vec4 q = textureLod(uPlate, uv, l);
+    c = q.rgb + c * (1. - q.a);
+  }
+  return c;
 }
 float lum(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 

@@ -112,6 +112,7 @@ export class Compositor {
     gl.useProgram(this.main.p);
     bindTextures(gl, this.main, [[this.tFrame, 'uFrame'], [this.maskTexture, 'uMask'], [this.plate.texture, 'uPlate'], [this.tNoise, 'uNoise']]);
     gl.uniform2f(L.uRes, this.w, this.h);
+    gl.uniform1f(L.uPlateTop, this.plate.levels - 1);
     gl.uniform1f(L.uFlip, 1);
     gl.uniform1f(L.uTime, time);
     gl.uniform1i(L.uVisMode, u.visMode);

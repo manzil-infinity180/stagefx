@@ -14,7 +14,7 @@ export class Plate {
   private prog: Program;
   private targets: Target[];
   private cur = 0;
-  private levels: number;
+  readonly levels: number;
 
   constructor(private gl: WebGL2RenderingContext, private w: number, private h: number) {
     this.prog = makeProgram(gl, VS, FS_PLATE);
@@ -42,6 +42,29 @@ export class Plate {
     this.cur = nxt;
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  private readFbs = new Map<string, WebGLFramebuffer>();
+
+  /**
+   * Read back the "known" alpha of one mip level (small: level 3 of 1280 = 160x90). Row 0 = top.
+   * Costs a GPU sync, so call it every few frames only.
+   */
+  readKnown(level: number): { w: number; h: number; a: Uint8Array } {
+    const gl = this.gl, key = `${this.cur}:${level}`;
+    let fb = this.readFbs.get(key);
+    if (!fb) {
+      fb = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.texture, level);
+      this.readFbs.set(key, fb);
+    }
+    const w = Math.max(1, this.w >> level), h = Math.max(1, this.h >> level), px = new Uint8Array(w * h * 4), a = new Uint8Array(w * h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    for (let i = 0; i < a.length; i++) a[i] = px[i * 4 + 3];
+    return { w, h, a };
   }
 
   /** Forget everything (e.g. the camera moved). */

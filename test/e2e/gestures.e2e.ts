@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import type { Browser, Page } from 'puppeteer-core';
 import { ROOT, launch, openDemo } from './helpers.ts';
 
-interface Sample { t: number; state: string; gesture: string | null; hands: { x: number; y: number }[][]; face: unknown }
+interface Sample { t: number; state: string; gesture: string | null; hands: { x: number; y: number }[][]; scores?: number[]; face: unknown }
 
 describe('gestures on the reference clip', () => {
   let browser: Browser, page: Page, errors: string[];
@@ -36,7 +36,7 @@ describe('gestures on the reference clip', () => {
         await new Promise((r) => setTimeout(r, 15));
       }
       return { samples: out, masks };
-      interface Sample { t: number; state: string; gesture: string | null; hands: { x: number; y: number }[][]; face: unknown }
+      interface Sample { t: number; state: string; gesture: string | null; hands: { x: number; y: number }[][]; scores?: number[]; face: unknown }
     }));
     if (process.env.RECORD_FIXTURES) {
       writeFileSync(ROOT + 'test/fixtures/reference_clip.json', JSON.stringify({ aspect: 16 / 9, samples }));

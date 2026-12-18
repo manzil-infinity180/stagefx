@@ -78,11 +78,14 @@ export class Vision {
   /** Handedness confidence per hand (same order as hands). */
   handScores: number[] = [];
   hasMask = false;
+  /** Mean luminance 0..1 of the last frame (cameras start with black frames). */
+  brightness = 0;
   timings = { seg: 0, hands: 0 };
 
   private ml!: HTMLCanvasElement;
   private mlCtx!: CanvasRenderingContext2D;
   private maskCtx!: CanvasRenderingContext2D;
+  private lum!: CanvasRenderingContext2D;
   private low!: HTMLCanvasElement;
   private lowCtx!: CanvasRenderingContext2D;
   private seg?: LegacySolution;
@@ -124,11 +127,17 @@ export class Vision {
     this.low = mk(this.lw, this.lh);
     this.lowCtx = this.low.getContext('2d', { willReadFrequently: true })!;
     this.maskLow = new Float32Array(this.lw * this.lh);
+    this.lum = mk(16, 9).getContext('2d', { willReadFrequently: true })!;
     this.hasMask = false;
   }
 
   async process(src: CanvasImageSource, doHands: boolean): Promise<void> {
     this.mlCtx.drawImage(src, 0, 0, this.mlW, this.mlH);
+    this.lum.drawImage(this.ml, 0, 0, 16, 9);
+    const px = this.lum.getImageData(0, 0, 16, 9).data;
+    let sum = 0;
+    for (let i = 0; i < px.length; i += 4) sum += px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+    this.brightness = sum / (px.length / 4) / 255;
     const t = performance.now();
     await this.seg!.send({ image: this.ml });
     const t2 = performance.now();

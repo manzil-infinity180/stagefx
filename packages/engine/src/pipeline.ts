@@ -55,6 +55,8 @@ export interface Status {
   timings: Timings;
   message: string;
   learning: boolean;
+  /** Background plate: fraction of the frame seen empty, and of the area behind the person (0..1). */
+  background: { known: number; behind: number };
   passthrough: boolean;
   error: string | null;
   backgroundThrottled: boolean;
@@ -98,6 +100,8 @@ export class Pipeline {
   private fpsCount = 0;
   private fpsT = 0;
   private exposureLocked = false;
+  /** Frames since the camera (re)started: the first ones are often black or still adjusting. */
+  private warm = 0;
   private snapReq: ((s: Snapshot) => void)[] = [];
   private video?: HTMLVideoElement;
 
@@ -106,7 +110,7 @@ export class Pipeline {
     this.vision = new Vision({ base: this.opts.base! });
     this.trigger = new GestureTrigger(this.opts.gestureHold ?? 0.6, 1.2);
     this.status = { state: 'starting', effect: null, t: 0, armed: '', gesture: null, holdProgress: 0, fps: 0, timings: { ...ZERO_T }, message: '',
-      learning: false, passthrough: false, error: null, backgroundThrottled: false, width: 0, height: 0 };
+      learning: false, background: { known: 0, behind: 0 }, passthrough: false, error: null, backgroundThrottled: false, width: 0, height: 0 };
   }
 
   onStatus(fn: (s: Status) => void): () => void {
@@ -155,6 +159,7 @@ export class Pipeline {
 
   private resize(w: number, h: number): void {
     this.w = w; this.h = h;
+    this.warm = 0;
     this.vision.setSize(w, h);
     this.compositor?.destroy();
     this.compositor = new Compositor(w, h, this.vision.mlW, this.vision.mlH);
@@ -246,7 +251,10 @@ export class Pipeline {
     c.uploadFrame(src);
     c.updateMask(v.mask, v.channel === 1 ? 1 : 0, v.ema);
     const learning = now < this.learnUntil;
-    c.updatePlate(learning ? PLATE_RATE.learnFast : PLATE_RATE.normal);
+    this.warm++;
+    // only learn the room from real frames: not while the camera warms up (black frames) or with no mask
+    if (this.warm > 8 && v.hasMask && v.brightness > 0.04) c.updatePlate(learning ? PLATE_RATE.learnFast : PLATE_RATE.normal);
+    if (this.frameNo % 15 === 0) this.measureBackground();
     if (!learning && !this.exposureLocked) this.lockExposure();
 
     const s = this.frame;
@@ -281,6 +289,20 @@ export class Pipeline {
     st.passthrough = this.passthrough;
   }
 
+  private measureBackground(): void {
+    const level = Math.max(0, Math.round(Math.log2(this.w / 160)));
+    const { w, h, a } = this.compositor.plate.readKnown(level);
+    const { lw, lh, maskLow } = this.vision;
+    let all = 0, behind = 0, n = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = a[y * w + x] / 255;
+      all += k;
+      const m = maskLow[Math.min(lh - 1, ((y + 0.5) / h * lh) | 0) * lw + Math.min(lw - 1, ((x + 0.5) / w * lw) | 0)];
+      if (m > 0.5) { behind += k; n++; }
+    }
+    this.status.background = { known: all / (w * h), behind: n ? behind / n : 1 };
+  }
+
   private tickFps(): void {
     this.fpsCount++;
     const now = performance.now() / 1000;
@@ -310,7 +332,9 @@ export class Pipeline {
   /** Play the armed effect (or come back). */
   toggle(effect?: string): void { this.do('toggle_visibility', effect ?? 'armed'); }
   setArmed(name: string): void { if (this.engine?.fx[name]?.kind === 'transition') { this.engine.armed = name; this.status.armed = name; this.emit(); } }
+  /** Forget the room and learn it again (step out of frame for the best result). */
   relearnBackground(seconds = 4): void {
+    this.compositor?.plate.reset();
     this.learnUntil = performance.now() / 1000 + seconds;
     this.exposureLocked = false;
     if (this.opts.lockExposure) this.input?.applyConstraints({ advanced: [{ exposureMode: 'continuous', whiteBalanceMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {});

@@ -11,7 +11,8 @@
 #   E 19.1 - 22.5 s  hands joined again    (gesture -> appear)
 #   F 22.5 - 26.7 s  person idle
 # Outputs test/clips/reference_cam.mp4 (small, for review), test/.cache/fakecam.y4m (what Chrome plays)
-# and test/.cache/fakecam720.y4m (8 s upscaled to 1280x720, for the 720p performance test).
+# test/.cache/fakecam720.y4m (8 s upscaled to 1280x720, for the 720p performance test) and
+# test/.cache/fakecam_noroom.y4m (black frames, then the person who never leaves: no clean plate).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC="${1:?usage: make-fakecam.sh <reference.mp4>}"
@@ -41,4 +42,7 @@ pp 0 41 3         # F
 "$FF" -hide_banner -loglevel error -y -i test/clips/reference_cam.mp4 -pix_fmt yuv420p test/.cache/fakecam.y4m
 # 1280x720 perf clip: 1.5 s empty room, then the person (Chrome's synthetic camera only does 20 fps)
 "$FF" -hide_banner -loglevel error -y -ss 3 -t 8 -i test/clips/reference_cam.mp4 -vf "scale=1280:720:flags=bicubic" -pix_fmt yuv420p test/.cache/fakecam720.y4m
+# "never stepped out" clip: 0.5 s of black (a Mac camera warming up), then the person from frame one
+"$FF" -hide_banner -loglevel error -y -f lavfi -i "color=black:s=640x360:r=30:d=0.5" -ss 4.6 -i test/clips/reference_cam.mp4 \
+  -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p" -r 30 test/.cache/fakecam_noroom.y4m
 echo "wrote $n frames: test/clips/reference_cam.mp4, test/.cache/fakecam.y4m, test/.cache/fakecam720.y4m"
